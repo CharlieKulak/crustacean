@@ -1041,6 +1041,20 @@ pub fn draw_icon(name: &str, x: f32, y: f32, size: f32, c: Color) {
             draw_line(x + s * 0.5, y - s * 0.3, x + s * 0.8, y, t * 1.3, c);
             draw_line(x + s * 0.5, y + s * 0.3, x + s * 0.8, y, t * 1.3, c);
         }
+        "bank" => {
+            // Classic temple-style bank roof, pillars, and base
+            draw_triangle(vec2(x, y - s * 0.85), vec2(x - s * 0.85, y - s * 0.28), vec2(x + s * 0.85, y - s * 0.28), c);
+            for dx in [-0.52f32, 0.0, 0.52] {
+                draw_rectangle(x + s * dx - s * 0.11, y - s * 0.2, s * 0.22, s * 0.72, c);
+            }
+            rounded(Rect::new(x - s * 0.85, y + s * 0.52, s * 1.7, s * 0.26), s * 0.08, c);
+        }
+        "blocks" => {
+            // Interlocking Scratch-style code blocks
+            rounded(Rect::new(x - s * 0.8, y - s * 0.72, s * 1.35, s * 0.52), s * 0.14, c);
+            rounded(Rect::new(x - s * 0.55, y - s * 0.12, s * 1.35, s * 0.48), s * 0.14, lighten(c, 0.18));
+            rounded(Rect::new(x - s * 0.8, y + s * 0.42, s * 1.15, s * 0.38), s * 0.12, darken(c, 0.12));
+        }
         _ => draw_circle(x, y, s * 0.5, c),
     }
 }

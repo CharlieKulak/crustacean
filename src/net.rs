@@ -71,18 +71,35 @@ mod platform {
                 .build()
                 .into();
             let auth = token.map(|t| format!("Bearer {t}"));
-            let result = if method == "POST" {
-                let mut req = agent.post(&url).header("Content-Type", "application/json");
-                if let Some(a) = &auth {
-                    req = req.header("Authorization", a);
+            let result = match method.as_str() {
+                "POST" => {
+                    let mut req = agent.post(&url).header("Content-Type", "application/json");
+                    if let Some(a) = &auth {
+                        req = req.header("Authorization", a);
+                    }
+                    req.send(body.unwrap_or_else(|| "{}".into()))
                 }
-                req.send(body.unwrap_or_else(|| "{}".into()))
-            } else {
-                let mut req = agent.get(&url);
-                if let Some(a) = &auth {
-                    req = req.header("Authorization", a);
+                "PUT" => {
+                    let mut req = agent.put(&url).header("Content-Type", "application/json");
+                    if let Some(a) = &auth {
+                        req = req.header("Authorization", a);
+                    }
+                    req.send(body.unwrap_or_else(|| "{}".into()))
                 }
-                req.call()
+                "DELETE" => {
+                    let mut req = agent.delete(&url);
+                    if let Some(a) = &auth {
+                        req = req.header("Authorization", a);
+                    }
+                    req.call()
+                }
+                _ => {
+                    let mut req = agent.get(&url);
+                    if let Some(a) = &auth {
+                        req = req.header("Authorization", a);
+                    }
+                    req.call()
+                }
             };
             let ev = match result {
                 Ok(mut resp) => {

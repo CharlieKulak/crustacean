@@ -33,8 +33,9 @@
         const method = str(mp, ml), url = str(up, ul), body = str(bp, bl), token = str(tp, tl);
         const headers = {};
         if (token) headers["Authorization"] = "Bearer " + token;
-        if (method === "POST") headers["Content-Type"] = "application/json";
-        fetch(url, { method, headers, body: method === "POST" ? (body || "{}") : undefined, cache: "no-store" })
+        const hasBody = method === "POST" || method === "PUT";
+        if (hasBody) headers["Content-Type"] = "application/json";
+        fetch(url, { method, headers, body: hasBody ? (body || "{}") : undefined, cache: "no-store" })
             .then(r => r.text().then(text => push({ k: "http", id, status: r.status, body: text })))
             .catch(() => push({ k: "http", id, status: 0, body: "{\"error\":\"Couldn't reach the server.\"}" }));
         return id;

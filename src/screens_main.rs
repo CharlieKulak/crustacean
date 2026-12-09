@@ -91,14 +91,16 @@ impl App {
             Tile { label: "Speedrun", sub: "Records & weekly runs", icon: "timer", color: rgb(59, 130, 246), to: Screen::Speedrun },
             Tile { label: "Online", sub: "Versus, ranked or not", icon: "globe", color: rgb(20, 184, 166), to: Screen::Online },
             Tile { label: "Store", sub: "Skins, crates, market", icon: "cart", color: rgb(236, 72, 153), to: Screen::Store },
+            Tile { label: "Bank", sub: "Vaults, credit & loans", icon: "bank", color: rgb(16, 185, 129), to: Screen::Bank },
+            Tile { label: "Studio", sub: "Scratch game maker", icon: "blocks", color: rgb(139, 92, 246), to: Screen::Studio },
             Tile { label: "Battle Pass", sub: "This week's rewards", icon: "star", color: rgb(168, 85, 247), to: Screen::Pass },
             Tile { label: "Daily", sub: "Three challenges a day", icon: "calendar", color: rgb(245, 158, 11), to: Screen::Daily },
             Tile { label: "Packs", sub: "Board colours", icon: "palette", color: rgb(34, 197, 94), to: Screen::Packs },
             Tile { label: "Settings", sub: "3D view, sound, server", icon: "gear", color: rgb(100, 116, 139), to: Screen::Settings },
         ];
-        let cols = if w > 980.0 * u { 4 } else if w > 520.0 * u { 3 } else { 2 };
+        let cols = if w > 1060.0 * u { 5 } else if w > 760.0 * u { 4 } else if w > 520.0 * u { 3 } else { 2 };
         let gap = 14.0 * u;
-        let tw_ = ((w - 40.0 * u).min(980.0 * u) - gap * (cols as f32 - 1.0)) / cols as f32;
+        let tw_ = ((w - 40.0 * u).min(1120.0 * u) - gap * (cols as f32 - 1.0)) / cols as f32;
         let th = 96.0 * u;
         let rows = tiles.len().div_ceil(cols);
         let total_w = tw_ * cols as f32 + gap * (cols as f32 - 1.0);

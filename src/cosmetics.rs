@@ -103,6 +103,8 @@ pub struct Catalog {
     pub economy: Value,
     /// Story mode: chapters, levels and bosses.
     pub story: Value,
+    /// Scratch-style Game Studio metadata (tags, themes).
+    pub studio: Value,
     pub pack_colors: HashMap<String, HashMap<String, Rgb>>,
 }
 
@@ -156,6 +158,7 @@ pub fn catalog() -> &'static Catalog {
             categories: serde_json::from_value(v["categories"].clone()).unwrap(),
             economy: v["economy"].clone(),
             story: v["story"].clone(),
+            studio: v["studio"].clone(),
             pack_colors,
         }
     })

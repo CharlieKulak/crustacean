@@ -65,6 +65,21 @@ pub enum Req {
     DuelFinish,
     Presence,
     PresenceAnswer,
+    Bank,
+    BankDeposit,
+    BankWithdraw,
+    BankLoanApply,
+    BankLoanRepay,
+    BankEvents,
+    StudioTemplates,
+    StudioGames,
+    StudioMine,
+    StudioGet { for_edit: bool },
+    StudioSave,
+    StudioDelete(i64),
+    StudioLike(i64),
+    StudioRemix(i64),
+    StudioPlay(i64),
 }
 
 #[derive(Clone, Copy, PartialEq, Debug)]
@@ -99,6 +114,12 @@ pub enum Notice {
     Replay(Value),
     /// A trade offer finished sending
     TradeSent,
+    /// A Studio game loaded from the server: (game JSON, open in editor instead of player).
+    StudioLoaded { game: Value, edit: bool },
+    /// A Studio game was saved or updated.
+    StudioSaved(Value),
+    /// A Studio game was remixed into the player's own draft.
+    StudioRemixed(Value),
 }
 
 /// A versus match being played (the server runs it; we draw it and predict our turns).
@@ -177,6 +198,15 @@ pub struct Online {
     pub profiles: HashMap<String, Value>,
     pub matches: Option<Value>,
     pub pictures: HashMap<String, Option<String>>, // name -> base64 PNG (None while loading)
+    /// Banking summary (`/api/bank`) and public global vault events (`/api/bank/events`).
+    pub bank: Option<Value>,
+    pub bank_events: Option<Value>,
+    /// Scratch-style Game Studio caches.
+    pub studio_templates: Option<Value>,
+    pub studio_games: Option<Value>,
+    pub studio_mine: Option<Value>,
+    pub studio_query: String,
+    pub studio_current: Option<Value>,
 
     // versus
     ws: Option<u32>,
@@ -230,6 +260,13 @@ impl Online {
             profiles: HashMap::new(),
             matches: None,
             pictures: HashMap::new(),
+            bank: None,
+            bank_events: None,
+            studio_templates: None,
+            studio_games: None,
+            studio_mine: None,
+            studio_query: String::new(),
+            studio_current: None,
             ws: None,
             ws_open: false,
             outbox: Vec::new(),
@@ -296,6 +333,18 @@ impl Online {
         self.pending.insert(id, tag);
     }
 
+    pub fn put(&mut self, path: &str, body: Value, tag: Req) {
+        let id = net::http("PUT", &self.url(path), Some(body.to_string()), self.token.as_deref());
+        self.busy.insert(format!("{tag:?}"));
+        self.pending.insert(id, tag);
+    }
+
+    pub fn delete(&mut self, path: &str, tag: Req) {
+        let id = net::http("DELETE", &self.url(path), None, self.token.as_deref());
+        self.busy.insert(format!("{tag:?}"));
+        self.pending.insert(id, tag);
+    }
+
     pub fn is_busy(&self, tag: &Req) -> bool {
         self.busy.contains(&format!("{tag:?}"))
     }
@@ -332,6 +381,8 @@ impl Online {
         self.daily = None;
         self.friends = None;
         self.chats = None;
+        self.bank = None;
+        self.studio_mine = None;
         self.close_socket();
     }
 
@@ -766,6 +817,193 @@ impl Online {
                 let png = d["png"].as_str().map(String::from);
                 self.pictures.insert(name, png.or(Some(String::new())));
             }
+            Req::Bank => {
+                if ok {
+                    if let (Some(me), Some(w)) = (self.me.as_mut(), d["wallet"].as_i64()) {
+                        me["points"] = json!(w);
+                    }
+                    self.bank = Some(d);
+                } else {
+                    self.say(err, Tone::Bad);
+                }
+            }
+            Req::BankDeposit => {
+                if ok {
+                    let dep = d["deposited"].as_i64().unwrap_or(0);
+                    let acct = if d["account"].as_str() == Some("high_yield") { "High-Yield Vault" } else { "Standard Savings" };
+                    self.say(format!("Deposited {} snake points to {acct}.", crate::cosmetics::format_points(dep)), Tone::Good);
+                    self.notices.push(Notice::Sound("coin"));
+                    if let (Some(me), Some(w)) = (self.me.as_mut(), d["wallet"].as_i64()) {
+                        me["points"] = json!(w);
+                    }
+                    self.bank = Some(d);
+                    self.refresh_me();
+                } else {
+                    self.say(err, Tone::Bad);
+                }
+            }
+            Req::BankWithdraw => {
+                if ok {
+                    let net = d["net"].as_i64().unwrap_or(0);
+                    let fee = d["fee"].as_i64().unwrap_or(0);
+                    let msg = if fee > 0 {
+                        format!("Withdrew {} snake points (early fee: {}).", crate::cosmetics::format_points(net), crate::cosmetics::format_points(fee))
+                    } else {
+                        format!("Withdrew {} snake points to wallet.", crate::cosmetics::format_points(net))
+                    };
+                    self.say(msg, Tone::Good);
+                    self.notices.push(Notice::Sound("coin"));
+                    if let (Some(me), Some(w)) = (self.me.as_mut(), d["wallet"].as_i64()) {
+                        me["points"] = json!(w);
+                    }
+                    self.bank = Some(d);
+                    self.refresh_me();
+                } else {
+                    self.say(err, Tone::Bad);
+                }
+            }
+            Req::BankLoanApply => {
+                if ok {
+                    let disb = d["disbursed"].as_i64().unwrap_or(0);
+                    let fee = d["fee"].as_i64().unwrap_or(0);
+                    self.say(format!("Loan approved! +{} snake points ({} fee).", crate::cosmetics::format_points(disb), crate::cosmetics::format_points(fee)), Tone::Good);
+                    self.notices.push(Notice::Sound("coin"));
+                    if let (Some(me), Some(w)) = (self.me.as_mut(), d["wallet"].as_i64()) {
+                        me["points"] = json!(w);
+                    }
+                    self.bank = Some(d);
+                    self.refresh_me();
+                } else {
+                    self.say(err, Tone::Bad);
+                }
+            }
+            Req::BankLoanRepay => {
+                if ok {
+                    let paid = d["paid"].as_i64().unwrap_or(0);
+                    let closed = d["closed"] == true;
+                    let msg = if closed {
+                        format!("Loan paid off! ({} snake points)", crate::cosmetics::format_points(paid))
+                    } else {
+                        format!("Repaid {} snake points toward loan.", crate::cosmetics::format_points(paid))
+                    };
+                    self.say(msg, Tone::Good);
+                    self.notices.push(Notice::Sound(if closed { "win" } else { "coin" }));
+                    if let (Some(me), Some(w)) = (self.me.as_mut(), d["wallet"].as_i64()) {
+                        me["points"] = json!(w);
+                    }
+                    self.bank = Some(d);
+                    self.refresh_me();
+                } else {
+                    self.say(err, Tone::Bad);
+                }
+            }
+            Req::BankEvents => {
+                if ok {
+                    self.bank_events = Some(d);
+                }
+            }
+            Req::StudioTemplates => {
+                if ok {
+                    self.studio_templates = Some(d);
+                }
+            }
+            Req::StudioGames => {
+                if ok {
+                    self.studio_games = Some(d);
+                }
+            }
+            Req::StudioMine => {
+                if ok {
+                    self.studio_mine = Some(d);
+                }
+            }
+            Req::StudioGet { for_edit } => {
+                if ok {
+                    self.studio_current = Some(d.clone());
+                    self.notices.push(Notice::StudioLoaded { game: d, edit: for_edit });
+                } else {
+                    self.say(err, Tone::Bad);
+                }
+            }
+            Req::StudioSave => {
+                if ok {
+                    let title = d["title"].as_str().unwrap_or("Game").to_string();
+                    let pub_str = if d["published"] == true { "published" } else { "saved as draft" };
+                    self.say(format!("\"{title}\" {pub_str}!"), Tone::Good);
+                    self.notices.push(Notice::Sound("unlock"));
+                    self.studio_current = Some(d.clone());
+                    self.notices.push(Notice::StudioSaved(d));
+                    self.studio_query.clear();
+                    if self.logged_in() {
+                        self.get("/api/studio/games?mine=1", Req::StudioMine);
+                    }
+                } else {
+                    self.say(err, Tone::Bad);
+                }
+            }
+            Req::StudioDelete(gid) => {
+                if ok {
+                    self.say("Studio game deleted.", Tone::Info);
+                    if self.studio_current.as_ref().and_then(|g| g["id"].as_i64()) == Some(gid) {
+                        self.studio_current = None;
+                    }
+                    self.studio_query.clear();
+                    if self.logged_in() {
+                        self.get("/api/studio/games?mine=1", Req::StudioMine);
+                    }
+                } else {
+                    self.say(err, Tone::Bad);
+                }
+            }
+            Req::StudioLike(gid) => {
+                if ok {
+                    let likes = d["likes"].as_i64().unwrap_or(0);
+                    let liked = d["liked"] == true;
+                    if let Some(cur) = self.studio_current.as_mut() {
+                        if cur["id"].as_i64() == Some(gid) {
+                            cur["likes"] = json!(likes);
+                            cur["liked"] = json!(liked);
+                        }
+                    }
+                    for cache in [&mut self.studio_games, &mut self.studio_mine] {
+                        if let Some(arr) = cache.as_mut().and_then(|v| v["games"].as_array_mut()) {
+                            if let Some(g) = arr.iter_mut().find(|g| g["id"].as_i64() == Some(gid)) {
+                                g["likes"] = json!(likes);
+                                g["liked"] = json!(liked);
+                            }
+                        }
+                    }
+                } else {
+                    self.say(err, Tone::Bad);
+                }
+            }
+            Req::StudioRemix(_) => {
+                if ok {
+                    self.say("Remixed into your drafts!", Tone::Good);
+                    self.notices.push(Notice::Sound("unlock"));
+                    self.studio_current = Some(d.clone());
+                    self.notices.push(Notice::StudioRemixed(d));
+                    if self.logged_in() {
+                        self.get("/api/studio/games?mine=1", Req::StudioMine);
+                    }
+                } else {
+                    self.say(err, Tone::Bad);
+                }
+            }
+            Req::StudioPlay(gid) => {
+                if ok {
+                    if let Some(cur) = self.studio_current.as_mut() {
+                        if cur["id"].as_i64() == Some(gid) {
+                            if let Some(p) = d.get("plays") {
+                                cur["plays"] = p.clone();
+                            }
+                            if let Some(lb) = d.get("leaderboard") {
+                                cur["leaderboard"] = lb.clone();
+                            }
+                        }
+                    }
+                }
+            }
         }
     }
 
@@ -1065,6 +1303,24 @@ impl Online {
                 self.say(format!("{} bought your {name}: +{} snake points", m["buyer"].as_str().unwrap_or("Someone"),
                                  crate::cosmetics::format_points(earned)), Tone::Good);
                 self.notices.push(Notice::Sound("coin"));
+                self.refresh_me();
+            }
+            "bank" => {
+                let title = m["title"].as_str().unwrap_or("Vault Event").to_string();
+                let delta = m["delta"].as_i64().unwrap_or(0);
+                let (text, tone, snd) = if delta > 0 {
+                    (format!("Bank event ({title}): +{} snake points!", crate::cosmetics::format_points(delta)), Tone::Good, "coin")
+                } else if delta < 0 {
+                    (format!("Bank event ({title}): -{} snake points lost!", crate::cosmetics::format_points(-delta)), Tone::Bad, "die")
+                } else {
+                    (format!("Bank event: {title}"), Tone::Info, "unlock")
+                };
+                self.say(text, tone);
+                self.notices.push(Notice::Sound(snd));
+                if self.logged_in() {
+                    self.get("/api/bank", Req::Bank);
+                }
+                self.get("/api/bank/events", Req::BankEvents);
                 self.refresh_me();
             }
             _ => {}

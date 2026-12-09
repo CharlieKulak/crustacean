@@ -35,6 +35,8 @@ pub enum Screen {
     Settings,
     Story,
     Duel,
+    Bank,
+    Studio,
 }
 
 /// A game being played on this computer (a round or a speedrun).
@@ -150,6 +152,8 @@ pub struct App {
     pub kicked: Option<String>,
     pub jackpot_seen: Option<i64>,
     pub jackpot_anim: Option<(Value, f64)>,
+    /// Scratch-style Game Studio editor and player state.
+    pub studio: crate::screens_studio::StudioState,
     /// Another OpenSnake game is running on this computer: wait for it to close.
     pub blocked: bool,
     blocked_checked: f64,
@@ -237,6 +241,7 @@ impl App {
             kicked: None,
             jackpot_seen: None,
             jackpot_anim: None,
+            studio: crate::screens_studio::StudioState::default(),
             blocked,
             blocked_checked: get_time(),
         };
@@ -315,6 +320,19 @@ impl App {
             }
             Screen::Online => o.get("/api/matches", Req::Matches),
             Screen::Story => o.get("/api/story", Req::Story),
+            Screen::Bank => {
+                o.get("/api/bank/events", Req::BankEvents);
+                if o.logged_in() {
+                    o.get("/api/bank", Req::Bank);
+                }
+            }
+            Screen::Studio => {
+                o.studio_query.clear();
+                o.get("/api/studio/templates", Req::StudioTemplates);
+                if o.logged_in() {
+                    o.get("/api/studio/games?mine=1", Req::StudioMine);
+                }
+            }
             _ => {}
         }
     }
@@ -367,6 +385,13 @@ impl App {
             "packs" => (Screen::Packs, 0),
             "settings" => (Screen::Settings, 0),
             "story" => (Screen::Story, 0),
+            "bank" => (Screen::Bank, 0),
+            "bankloans" => (Screen::Bank, 1),
+            "bankevents" => (Screen::Bank, 2),
+            "studio" => (Screen::Studio, 0),
+            "studioeditor" => (Screen::Studio, 1),
+            "studiotemplates" => (Screen::Studio, 2),
+            "studiomine" => (Screen::Studio, 3),
             "storylevel" => {
                 self.story_pick = Some("s1-01".into());
                 (Screen::Story, 0)
@@ -567,6 +592,8 @@ impl App {
             Screen::Settings => self.settings_screen(),
             Screen::Story => self.story_screen(),
             Screen::Duel => self.duel_screen(),
+            Screen::Bank => self.bank_screen(),
+            Screen::Studio => self.studio_screen(),
         }
         // a quick fade as a new screen comes in
         if enter < 1.0 {
@@ -741,6 +768,23 @@ impl App {
                 Notice::Replay(d) => self.watch(d),
                 Notice::TradeSent => self.trade_draft = None,
                 Notice::JackpotEntered => self.jackpot_pick.clear(),
+                Notice::StudioLoaded { game, edit } => {
+                    if edit {
+                        self.studio.load_for_edit(&game, true);
+                        self.set_tab(Screen::Studio, 1);
+                    } else {
+                        let gid = game["id"].as_i64();
+                        let seed = self.now_ms() as u64;
+                        self.studio.start_playing(&game, gid, seed);
+                    }
+                }
+                Notice::StudioSaved(game) => {
+                    self.studio.project.id = game["id"].as_i64();
+                }
+                Notice::StudioRemixed(game) => {
+                    self.studio.load_for_edit(&game, true);
+                    self.set_tab(Screen::Studio, 1);
+                }
                 Notice::Dm(m) => {
                     let from = m["from"].as_str().unwrap_or("").to_string();
                     let me = self.online.user.clone().unwrap_or_default();

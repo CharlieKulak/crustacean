@@ -6105,6 +6105,88 @@
    "mythic": 400000
   },
   "jackpot_countdown": 45,
-  "jackpot_max_items": 20
+  "jackpot_max_items": 20,
+  "bank": {
+   "savings_daily_rate": 0.03,
+   "high_yield_daily_rate": 0.075,
+   "high_yield_lock_hours": 48.0,
+   "high_yield_early_fee": 0.1,
+   "insured_cap": 50000,
+   "max_interest_principal": 2000000,
+   "min_deposit": 100,
+   "min_loan": 500,
+   "origination_fee": 0.02,
+   "late_fee_rate": 0.05,
+   "garnish_rate": 0.3,
+   "credit_min": 300,
+   "credit_max": 850,
+   "tiers": [
+    {
+     "min_score": 780,
+     "name": "Excellent",
+     "color": "#22c55e",
+     "max_loan": 500000,
+     "daily_rate": 0.012,
+     "max_term_days": 14,
+     "max_active_loans": 2
+    },
+    {
+     "min_score": 720,
+     "name": "Very Good",
+     "color": "#38bdf8",
+     "max_loan": 200000,
+     "daily_rate": 0.02,
+     "max_term_days": 10,
+     "max_active_loans": 2
+    },
+    {
+     "min_score": 650,
+     "name": "Good",
+     "color": "#a855f7",
+     "max_loan": 75000,
+     "daily_rate": 0.032,
+     "max_term_days": 7,
+     "max_active_loans": 2
+    },
+    {
+     "min_score": 550,
+     "name": "Fair",
+     "color": "#f59e0b",
+     "max_loan": 25000,
+     "daily_rate": 0.05,
+     "max_term_days": 5,
+     "max_active_loans": 1
+    },
+    {
+     "min_score": 300,
+     "name": "Poor",
+     "color": "#ef4444",
+     "max_loan": 5000,
+     "daily_rate": 0.08,
+     "max_term_days": 3,
+     "max_active_loans": 1
+    }
+   ]
+  }
+ },
+ "studio": {
+  "tags": [
+   "arcade",
+   "survival",
+   "puzzle",
+   "chaos",
+   "speed",
+   "bots",
+   "maze",
+   "classic"
+  ],
+  "themes": [
+   "neon",
+   "forest",
+   "lava",
+   "ice",
+   "retro",
+   "void"
+  ]
  }
 }
