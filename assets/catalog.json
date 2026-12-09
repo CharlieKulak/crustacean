@@ -6120,6 +6120,78 @@
    "garnish_rate": 0.3,
    "credit_min": 300,
    "credit_max": 850,
+   "stock_brokerage_fee": 0.015,
+   "max_shares_per_stock": 50000,
+   "insurance_plans": [
+    {
+     "id": "silver",
+     "name": "Silver Vault Shield",
+     "color": "#94a3b8",
+     "price": 3500,
+     "duration_days": 7,
+     "savings_cap": 250000,
+     "hy_coverage": 0.35,
+     "description": "Insures Standard Savings up to 250,000 pts and covers 35% of High-Yield heist/dip losses for 7 days."
+    },
+    {
+     "id": "gold",
+     "name": "Gold Vault Fortress",
+     "color": "#f59e0b",
+     "price": 12000,
+     "duration_days": 7,
+     "savings_cap": 1000000,
+     "hy_coverage": 0.65,
+     "description": "Insures Standard Savings up to 1,000,000 pts and covers 65% of High-Yield heist/dip losses for 7 days."
+    },
+    {
+     "id": "platinum",
+     "name": "Platinum Sovereign Policy",
+     "color": "#38bdf8",
+     "price": 35000,
+     "duration_days": 7,
+     "savings_cap": 5000000,
+     "hy_coverage": 0.9,
+     "description": "Insures Standard Savings up to 5,000,000 pts and covers 90% of High-Yield heist/dip losses for 7 days."
+    }
+   ],
+   "stocks": [
+    {
+     "symbol": "SNKB",
+     "name": "First Snake Bancorp",
+     "sector": "Banking & Vaults",
+     "color": "#22c55e",
+     "base_price": 100,
+     "driver_label": "Total Snake Points in Bank Vaults",
+     "description": "Tracks total snake points deposited across all players' Savings & High-Yield Vaults plus active credit volume."
+    },
+    {
+     "symbol": "SKIN",
+     "name": "Skin Exchange Corp",
+     "sector": "Cosmetics Market",
+     "color": "#ec4899",
+     "base_price": 120,
+     "driver_label": "Skin Listings, Sales & Sale Prices",
+     "description": "Driven by how many players are listing, buying, and selling skins and the average sale prices on the Market."
+    },
+    {
+     "symbol": "EARN",
+     "name": "Viper Labor Index",
+     "sector": "Gameplay Income",
+     "color": "#38bdf8",
+     "base_price": 80,
+     "driver_label": "Server-Wide Income Generated (24h)",
+     "description": "Rises when players generate snake points across single-player rounds, speedruns, story mode, and online matches."
+    },
+    {
+     "symbol": "GOLD",
+     "name": "Snake Composite 500",
+     "sector": "Total Economy ETF",
+     "color": "#f59e0b",
+     "base_price": 250,
+     "driver_label": "Composite of Bank, Skins & Income",
+     "description": "Broad market index blending total bank reserves, skin market volume/prices, server income, and vault sentiment."
+    }
+   ],
    "tiers": [
     {
      "min_score": 780,
@@ -6178,9 +6250,13 @@
    "speed",
    "bots",
    "maze",
-   "classic"
+   "classic",
+   "rpg",
+   "adventure",
+   "shooter"
   ],
   "themes": [
+   "pack",
    "neon",
    "forest",
    "lava",

@@ -731,7 +731,7 @@ pub fn shield_icon(p: Vec2, s: f32, c: Color) {
     draw_triangle(vec2(p.x - s * 0.45, p.y - s * 0.45), vec2(p.x, p.y - s * 0.45), vec2(p.x, p.y + s * 0.55), alpha(WHITE, 0.3));
 }
 
-fn poison_fruit(p: Vec2, s: f32, time: f64) {
+pub fn poison_fruit(p: Vec2, s: f32, time: f64) {
     let wob = ((time * 5.0) as f32).sin() * 0.05;
     draw_circle(p.x, p.y + s * 0.1, s * (0.95 + wob), rgb(125, 47, 191));
     draw_circle(p.x - s * 0.3, p.y - s * 0.2, s * 0.25, alpha(WHITE, 0.25));

@@ -322,6 +322,7 @@ impl App {
             Screen::Story => o.get("/api/story", Req::Story),
             Screen::Bank => {
                 o.get("/api/bank/events", Req::BankEvents);
+                o.get("/api/bank/market", Req::BankMarket);
                 if o.logged_in() {
                     o.get("/api/bank", Req::Bank);
                 }
@@ -386,8 +387,10 @@ impl App {
             "settings" => (Screen::Settings, 0),
             "story" => (Screen::Story, 0),
             "bank" => (Screen::Bank, 0),
-            "bankloans" => (Screen::Bank, 1),
-            "bankevents" => (Screen::Bank, 2),
+            "bankmarket" => (Screen::Bank, 1),
+            "bankloans" => (Screen::Bank, 2),
+            "bankevents" => (Screen::Bank, 3),
+            "bankguide" => (Screen::Bank, 4),
             "studio" => (Screen::Studio, 0),
             "studioeditor" => (Screen::Studio, 1),
             "studiotemplates" => (Screen::Studio, 2),
@@ -784,6 +787,16 @@ impl App {
                 Notice::StudioRemixed(game) => {
                     self.studio.load_for_edit(&game, true);
                     self.set_tab(Screen::Studio, 1);
+                }
+                Notice::SpritePicked { name, data } => {
+                    match self.studio.add_imported_sprite(&name, data) {
+                        Ok(id) => {
+                            self.studio.preview.reset(&self.studio.project, false);
+                            self.ui.toast(format!("Imported PNG sprite '{id}' to library!"), ACCENT);
+                            self.sfx.play("unlock");
+                        }
+                        Err(e) => self.ui.toast(e, C_RED),
+                    }
                 }
                 Notice::Dm(m) => {
                     let from = m["from"].as_str().unwrap_or("").to_string();

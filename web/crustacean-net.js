@@ -107,6 +107,75 @@
         input.click();
     }
 
+    // A Studio sprite PNG: pick a file, fit inside 64x64 keeping transparency, hand it over.
+    function os_pick_sprite() {
+        const input = document.createElement("input");
+        input.type = "file";
+        input.accept = "image/png,image/*";
+        input.onchange = () => {
+            const file = input.files && input.files[0];
+            if (!file) return;
+            const stem = (file.name || "sprite").replace(/\.[^.]+$/, "").slice(0, 24);
+            const img = new Image();
+            img.onload = () => {
+                const maxSide = 64;
+                const scale = Math.min(1, maxSide / Math.max(img.width, img.height, 1));
+                const w = Math.max(1, Math.round(img.width * scale));
+                const h = Math.max(1, Math.round(img.height * scale));
+                const c = document.createElement("canvas");
+                c.width = w;
+                c.height = h;
+                const ctx = c.getContext("2d");
+                ctx.imageSmoothingEnabled = false;
+                ctx.drawImage(img, 0, 0, w, h);
+                const data = c.toDataURL("image/png").split(",")[1];
+                push({ k: "sprite_picked", name: stem, data });
+                URL.revokeObjectURL(img.src);
+            };
+            img.src = URL.createObjectURL(file);
+        };
+        input.click();
+    }
+
+    let synthCtx = null;
+    function os_play_synth(pp, pl) {
+        try {
+            const patch = JSON.parse(str(pp, pl));
+            if (!synthCtx) synthCtx = new (window.AudioContext || window.webkitAudioContext)();
+            const ctx = synthCtx;
+            const base = ctx.currentTime;
+            const waveMap = { sine: "sine", square: "square", triangle: "triangle", saw: "sawtooth" };
+            for (const n of (patch.notes || [])) {
+                const start = base + (Number(n.delay) || 0);
+                const dur = Math.max(0.02, Number(n.dur) || 0.1);
+                const gain = ctx.createGain();
+                gain.connect(ctx.destination);
+                const g = Math.max(0.01, Math.min(0.4, (Number(n.gain) || 0.25) * 0.45));
+                gain.gain.setValueAtTime(g, start);
+                gain.gain.exponentialRampToValueAtTime(0.001, start + dur);
+                if (patch.wave === "noise") {
+                    const buf = ctx.createBuffer(1, Math.floor(ctx.sampleRate * dur), ctx.sampleRate);
+                    const data = buf.getChannelData(0);
+                    for (let i = 0; i < data.length; i++) data[i] = Math.random() * 2 - 1;
+                    const src = ctx.createBufferSource();
+                    src.buffer = buf;
+                    src.connect(gain);
+                    src.start(start);
+                } else {
+                    const osc = ctx.createOscillator();
+                    osc.type = waveMap[patch.wave] || "square";
+                    const f0 = Math.max(40, Number(n.freq) || 440);
+                    const f1 = Math.max(40, f0 + (Number(n.slide) || 0));
+                    osc.frequency.setValueAtTime(f0, start);
+                    if (f1 !== f0) osc.frequency.linearRampToValueAtTime(f1, start + dur);
+                    osc.connect(gain);
+                    osc.start(start);
+                    osc.stop(start + dur + 0.01);
+                }
+            }
+        } catch (e) { }
+    }
+
     function os_origin_len() {
         return offer(window.location.origin);
     }
@@ -156,7 +225,7 @@
                 os_http, os_ws_open, os_ws_send, os_ws_close,
                 os_event_len, os_event_take: take,
                 os_storage_len, os_storage_take: take, os_storage_set,
-                os_pick_image, os_origin_len, os_origin_take: take, os_set_title, os_now, os_other_instance,
+                os_pick_image, os_pick_sprite, os_play_synth, os_origin_len, os_origin_take: take, os_set_title, os_now, os_other_instance,
             });
         },
         name: "crustacean_net",

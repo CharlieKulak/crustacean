@@ -149,6 +149,47 @@ impl Sfx {
             play_sound(s, PlaySoundParams { looped: false, volume: self.volume * v });
         }
     }
+
+    /// Synthesize and immediately play a Studio custom sound patch (`wave`, list of `(freq, dur, slide, gain, delay)`).
+    pub fn play_custom_synth(&self, wave: &str, notes: &[(f64, f64, f64, f64, f64)]) {
+        if self.volume <= 0.0 || notes.is_empty() {
+            return;
+        }
+        #[cfg(target_arch = "wasm32")]
+        {
+            let arr: Vec<serde_json::Value> = notes
+                .iter()
+                .map(|&(freq, dur, slide, gain, delay)| {
+                    serde_json::json!({"freq": freq, "dur": dur, "slide": slide, "gain": gain * self.volume as f64, "delay": delay})
+                })
+                .collect();
+            let payload = serde_json::json!({"wave": wave, "notes": arr}).to_string();
+            crate::net::play_web_synth(&payload);
+            return;
+        }
+        #[cfg(target_os = "linux")]
+        if let Some(p) = &self.pulse {
+            let w: &'static str = match wave {
+                "sine" => "sine",
+                "triangle" => "triangle",
+                "saw" => "saw",
+                "noise" => "noise",
+                _ => "square",
+            };
+            let tones: Vec<Tone> = notes
+                .iter()
+                .map(|&(freq, dur, slide, gain, delay)| (freq, dur, w, gain, slide, delay))
+                .collect();
+            let samples = synth_samples(&tones);
+            p.play_samples(samples, self.volume);
+            return;
+        }
+        #[cfg(not(target_arch = "wasm32"))]
+        {
+            let _ = (wave, notes);
+            self.play("unlock");
+        }
+    }
 }
 
 #[cfg(target_os = "linux")]
@@ -184,8 +225,13 @@ mod pulse {
                                     *const SampleSpec, *const c_void, *const BufferAttr, *mut c_int) -> *mut c_void;
     type Write = unsafe extern "C" fn(*mut c_void, *const c_void, usize, *mut c_int) -> c_int;
 
+    enum PulseMsg {
+        Builtin(usize, f32),
+        Custom(Vec<f32>, f32),
+    }
+
     pub struct Pulse {
-        tx: Sender<(usize, f32)>,
+        tx: Sender<PulseMsg>,
         names: HashMap<&'static str, usize>,
     }
 
@@ -219,22 +265,32 @@ mod pulse {
             let handle = handle as usize; // (moved into the mixer thread)
             let names: HashMap<&'static str, usize> = clips.iter().enumerate().map(|(i, (n, _))| (*n, i)).collect();
             let samples: Vec<Vec<f32>> = clips.into_iter().map(|(_, s)| s).collect();
-            let (tx, rx) = channel::<(usize, f32)>();
+            let (tx, rx) = channel::<PulseMsg>();
             std::thread::spawn(move || {
                 let write: Symbol<Write> = match unsafe { lib.get(b"pa_simple_write\0") } {
                     Ok(w) => w,
                     Err(_) => return,
                 };
-                let mut voices: Vec<(usize, usize, f32)> = Vec::new(); // (clip, position, volume)
+                enum VoiceBuf {
+                    Builtin(usize),
+                    Custom(Vec<f32>),
+                }
+                let mut voices: Vec<(VoiceBuf, usize, f32)> = Vec::new();
                 let mut buf = [0i16; CHUNK];
                 let mut mix = [0f32; CHUNK];
                 loop {
-                    while let Ok((clip, vol)) = rx.try_recv() {
-                        voices.push((clip, 0, vol));
+                    while let Ok(msg) = rx.try_recv() {
+                        match msg {
+                            PulseMsg::Builtin(clip, vol) => voices.push((VoiceBuf::Builtin(clip), 0, vol)),
+                            PulseMsg::Custom(data, vol) => voices.push((VoiceBuf::Custom(data), 0, vol)),
+                        }
                     }
                     mix.fill(0.0);
-                    for (clip, pos, vol) in voices.iter_mut() {
-                        let s = &samples[*clip];
+                    for (vbuf, pos, vol) in voices.iter_mut() {
+                        let s: &[f32] = match vbuf {
+                            VoiceBuf::Builtin(clip) => &samples[*clip],
+                            VoiceBuf::Custom(data) => data.as_slice(),
+                        };
                         for m in mix.iter_mut() {
                             if *pos >= s.len() {
                                 break;
@@ -243,7 +299,13 @@ mod pulse {
                             *pos += 1;
                         }
                     }
-                    voices.retain(|(clip, pos, _)| *pos < samples[*clip].len());
+                    voices.retain(|(vbuf, pos, _)| {
+                        let len = match vbuf {
+                            VoiceBuf::Builtin(clip) => samples[*clip].len(),
+                            VoiceBuf::Custom(data) => data.len(),
+                        };
+                        *pos < len
+                    });
                     for (b, m) in buf.iter_mut().zip(mix.iter()) {
                         *b = (m.clamp(-1.0, 1.0) * 32767.0) as i16;
                     }
@@ -262,8 +324,12 @@ mod pulse {
 
         pub fn play(&self, name: &str, volume: f32) {
             if let Some(&i) = self.names.get(name) {
-                let _ = self.tx.send((i, volume));
+                let _ = self.tx.send(PulseMsg::Builtin(i, volume));
             }
+        }
+
+        pub fn play_samples(&self, samples: Vec<f32>, volume: f32) {
+            let _ = self.tx.send(PulseMsg::Custom(samples, volume));
         }
     }
 }

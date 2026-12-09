@@ -68,9 +68,13 @@ pub enum Req {
     Bank,
     BankDeposit,
     BankWithdraw,
+    BankInsuranceBuy,
     BankLoanApply,
     BankLoanRepay,
     BankEvents,
+    BankMarket,
+    BankStockBuy,
+    BankStockSell,
     StudioTemplates,
     StudioGames,
     StudioMine,
@@ -120,6 +124,8 @@ pub enum Notice {
     StudioSaved(Value),
     /// A Studio game was remixed into the player's own draft.
     StudioRemixed(Value),
+    /// A PNG sprite file was picked from the browser for the Studio Sprite Library.
+    SpritePicked { name: String, data: String },
 }
 
 /// A versus match being played (the server runs it; we draw it and predict our turns).
@@ -198,9 +204,10 @@ pub struct Online {
     pub profiles: HashMap<String, Value>,
     pub matches: Option<Value>,
     pub pictures: HashMap<String, Option<String>>, // name -> base64 PNG (None while loading)
-    /// Banking summary (`/api/bank`) and public global vault events (`/api/bank/events`).
+    /// Banking summary (`/api/bank`), global vault events (`/api/bank/events`), and Snake Stock Exchange (`/api/bank/market`).
     pub bank: Option<Value>,
     pub bank_events: Option<Value>,
+    pub bank_market: Option<Value>,
     /// Scratch-style Game Studio caches.
     pub studio_templates: Option<Value>,
     pub studio_games: Option<Value>,
@@ -262,6 +269,7 @@ impl Online {
             pictures: HashMap::new(),
             bank: None,
             bank_events: None,
+            bank_market: None,
             studio_templates: None,
             studio_games: None,
             studio_mine: None,
@@ -382,6 +390,7 @@ impl Online {
         self.friends = None;
         self.chats = None;
         self.bank = None;
+        self.bank_market = None;
         self.studio_mine = None;
         self.close_socket();
     }
@@ -440,6 +449,9 @@ impl Online {
                 }
                 NetEvent::Picked { data } if self.logged_in() => {
                     self.upload_picture(&data);
+                }
+                NetEvent::SpritePicked { name, data } => {
+                    self.notices.push(Notice::SpritePicked { name, data });
                 }
                 _ => {}
             }
@@ -862,6 +874,21 @@ impl Online {
                     self.say(err, Tone::Bad);
                 }
             }
+            Req::BankInsuranceBuy => {
+                if ok {
+                    let pname = d["plan_name"].as_str().unwrap_or("Vault Insurance");
+                    let price = d["price"].as_i64().unwrap_or(0);
+                    self.say(format!("Activated {pname} (-{} snake points)!", crate::cosmetics::format_points(price)), Tone::Good);
+                    self.notices.push(Notice::Sound("unlock"));
+                    if let (Some(me), Some(w)) = (self.me.as_mut(), d["wallet"].as_i64()) {
+                        me["points"] = json!(w);
+                    }
+                    self.bank = Some(d);
+                    self.refresh_me();
+                } else {
+                    self.say(err, Tone::Bad);
+                }
+            }
             Req::BankLoanApply => {
                 if ok {
                     let disb = d["disbursed"].as_i64().unwrap_or(0);
@@ -900,6 +927,53 @@ impl Online {
             Req::BankEvents => {
                 if ok {
                     self.bank_events = Some(d);
+                }
+            }
+            Req::BankMarket => {
+                if ok {
+                    self.bank_market = Some(d);
+                }
+            }
+            Req::BankStockBuy => {
+                if ok {
+                    let qty = d["bought"].as_i64().unwrap_or(0);
+                    let sym = d["symbol"].as_str().unwrap_or("");
+                    let px = d["price"].as_i64().unwrap_or(0);
+                    let fee = d["fee"].as_i64().unwrap_or(0);
+                    self.say(
+                        format!("Bought {qty} {sym} @ {} (fee {}).", crate::cosmetics::format_points(px), crate::cosmetics::format_points(fee)),
+                        Tone::Good,
+                    );
+                    self.notices.push(Notice::Sound("coin"));
+                    if let (Some(me), Some(w)) = (self.me.as_mut(), d["wallet"].as_i64()) {
+                        me["points"] = json!(w);
+                    }
+                    self.bank_market = Some(d);
+                    self.get("/api/bank", Req::Bank);
+                    self.refresh_me();
+                } else {
+                    self.say(err, Tone::Bad);
+                }
+            }
+            Req::BankStockSell => {
+                if ok {
+                    let qty = d["sold"].as_i64().unwrap_or(0);
+                    let sym = d["symbol"].as_str().unwrap_or("");
+                    let net = d["net"].as_i64().unwrap_or(0);
+                    let fee = d["fee"].as_i64().unwrap_or(0);
+                    self.say(
+                        format!("Sold {qty} {sym} for +{} (fee {}).", crate::cosmetics::format_points(net), crate::cosmetics::format_points(fee)),
+                        Tone::Good,
+                    );
+                    self.notices.push(Notice::Sound("coin"));
+                    if let (Some(me), Some(w)) = (self.me.as_mut(), d["wallet"].as_i64()) {
+                        me["points"] = json!(w);
+                    }
+                    self.bank_market = Some(d);
+                    self.get("/api/bank", Req::Bank);
+                    self.refresh_me();
+                } else {
+                    self.say(err, Tone::Bad);
                 }
             }
             Req::StudioTemplates => {

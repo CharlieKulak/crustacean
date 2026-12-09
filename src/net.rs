@@ -14,6 +14,8 @@ pub enum NetEvent {
     WsClosed { id: u32 },
     /// A picture the player picked (PNG bytes, base64), for their profile picture.
     Picked { data: String },
+    /// A sprite PNG the player picked from disk/browser for the Studio sprite library.
+    SpritePicked { name: String, data: String },
 }
 
 pub use platform::*;
@@ -296,6 +298,12 @@ mod platform {
     /// Picking a picture needs a file dialog: on desktop, the player types the file's path.
     pub fn pick_image() {}
 
+    /// Picking a sprite PNG for Studio (on desktop, the player types a PNG file path or uses the pixel editor).
+    pub fn pick_sprite() {}
+
+    /// Browser WebAudio synth hook (desktop plays through `Sfx::play_custom_synth`).
+    pub fn play_web_synth(_json: &str) {}
+
     pub fn read_image_file(path: &str) -> Option<Vec<u8>> {
         std::fs::read(path.trim().trim_matches('"')).ok()
     }
@@ -330,6 +338,8 @@ mod platform {
         fn os_storage_take(buf: *mut u8);
         fn os_storage_set(v: *const u8, vl: u32);
         fn os_pick_image();
+        fn os_pick_sprite();
+        fn os_play_synth(p: *const u8, pl: u32);
         fn os_origin_len() -> i32;
         fn os_origin_take(buf: *mut u8);
         fn os_set_title(t: *const u8, tl: u32);
@@ -370,6 +380,7 @@ mod platform {
                 "open" => NetEvent::WsOpen { id },
                 "msg" => NetEvent::WsMessage { id, text: s("text") },
                 "picked" => NetEvent::Picked { data: s("data") },
+                "sprite_picked" => NetEvent::SpritePicked { name: s("name"), data: s("data") },
                 _ => NetEvent::WsClosed { id },
             });
         }
@@ -407,6 +418,14 @@ mod platform {
 
     pub fn pick_image() {
         unsafe { os_pick_image() }
+    }
+
+    pub fn pick_sprite() {
+        unsafe { os_pick_sprite() }
+    }
+
+    pub fn play_web_synth(json: &str) {
+        unsafe { os_play_synth(json.as_ptr(), json.len() as u32) }
     }
 
     pub fn read_image_file(_path: &str) -> Option<Vec<u8>> {
