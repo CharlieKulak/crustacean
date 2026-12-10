@@ -203,7 +203,7 @@ impl App {
         if self.reveal.is_some() || self.selling.is_some() || self.trade_draft.is_some() || self.jackpot_anim.is_some() {
             self.ui.input = false; // (a popup is open: nothing under it reacts)
         }
-        let area = self.page("Store", "cart");
+        let area = self.page("Market", "cart");
         let u = self.ui.u;
         let tab = self.tab(Screen::Store);
         let tw = (900.0 * u).min(area.w);

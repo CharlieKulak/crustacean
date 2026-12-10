@@ -38,6 +38,8 @@ pub struct Settings {
     pub vs_ranked: bool,
     pub vs_public: bool,
     pub seen_intro: bool,
+    /// Last update tag the player acknowledged in the "What's New" popup.
+    pub last_seen_version: String,
 }
 
 impl Default for Settings {
@@ -69,6 +71,7 @@ impl Default for Settings {
             vs_ranked: true,
             vs_public: true,
             seen_intro: false,
+            last_seen_version: String::new(),
         }
     }
 }

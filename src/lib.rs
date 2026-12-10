@@ -12,6 +12,7 @@ pub mod pyrandom;
 pub mod render;
 pub mod render3d;
 pub mod screens_bank;
+pub mod screens_casino;
 pub mod screens_jackpot;
 pub mod screens_main;
 pub mod screens_online;

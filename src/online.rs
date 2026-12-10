@@ -84,6 +84,16 @@ pub enum Req {
     StudioLike(i64),
     StudioRemix(i64),
     StudioPlay(i64),
+    Casino,
+    CasinoSlots,
+    CasinoRoulette,
+    CasinoPlinko,
+    CasinoMines,
+    CasinoCrash,
+    CasinoBlackjack,
+    CasinoLobbies,
+    CasinoLobby,
+    CasinoLobbyLeave,
 }
 
 #[derive(Clone, Copy, PartialEq, Debug)]
@@ -214,6 +224,17 @@ pub struct Online {
     pub studio_mine: Option<Value>,
     pub studio_query: String,
     pub studio_current: Option<Value>,
+    /// Casino overview, active multiplayer lobby, and latest solo game results.
+    pub casino: Option<Value>,
+    pub casino_lobby: Option<Value>,
+    pub casino_slots: Option<Value>,
+    pub casino_roulette: Option<Value>,
+    pub casino_plinko: Option<Value>,
+    pub casino_mines: Option<Value>,
+    pub casino_crash: Option<Value>,
+    pub casino_bj: Option<Value>,
+    pub casino_anim_at: f64,
+    pub casino_crash_ref: f64,
 
     // versus
     ws: Option<u32>,
@@ -275,6 +296,16 @@ impl Online {
             studio_mine: None,
             studio_query: String::new(),
             studio_current: None,
+            casino: None,
+            casino_lobby: None,
+            casino_slots: None,
+            casino_roulette: None,
+            casino_plinko: None,
+            casino_mines: None,
+            casino_crash: None,
+            casino_bj: None,
+            casino_anim_at: 0.0,
+            casino_crash_ref: 0.0,
             ws: None,
             ws_open: false,
             outbox: Vec::new(),
@@ -392,6 +423,11 @@ impl Online {
         self.bank = None;
         self.bank_market = None;
         self.studio_mine = None;
+        self.casino = None;
+        self.casino_lobby = None;
+        self.casino_mines = None;
+        self.casino_crash = None;
+        self.casino_bj = None;
         self.close_socket();
     }
 
@@ -1078,6 +1114,186 @@ impl Online {
                     }
                 }
             }
+            Req::Casino => {
+                if ok {
+                    if let Some(w) = d["assets"]["wallet"].as_i64() {
+                        if let Some(me) = self.me.as_mut() {
+                            me["points"] = json!(w);
+                        }
+                    }
+                    if let Some(s) = d["active_sessions"].get("mines").filter(|v| !v.is_null()) {
+                        self.casino_mines = Some(s.clone());
+                    }
+                    if let Some(s) = d["active_sessions"].get("crash").filter(|v| !v.is_null()) {
+                        self.casino_crash_ref = macroquad::time::get_time() - s["elapsed"].as_f64().unwrap_or(0.0);
+                        self.casino_crash = Some(s.clone());
+                    }
+                    if let Some(s) = d["active_sessions"].get("blackjack").filter(|v| !v.is_null()) {
+                        self.casino_bj = Some(s.clone());
+                    }
+                    self.casino = Some(d);
+                }
+            }
+            Req::CasinoSlots => {
+                if ok {
+                    self.sync_casino_assets(&d);
+                    let prof = d["profit"].as_i64().unwrap_or(0);
+                    let mult = d["multiplier"].as_f64().unwrap_or(0.0);
+                    if prof > 0 {
+                        self.say(format!("Slots WIN! {mult:.2}x (+{} SP)", crate::cosmetics::format_points(prof)), Tone::Good);
+                        self.notices.push(Notice::Sound("coin"));
+                    } else if mult > 0.0 {
+                        self.say(format!("Slots hit {mult:.2}x"), Tone::Info);
+                    }
+                    self.casino_anim_at = macroquad::time::get_time();
+                    self.casino_slots = Some(d);
+                    self.get("/api/casino", Req::Casino);
+                } else {
+                    self.say(err, Tone::Bad);
+                }
+            }
+            Req::CasinoRoulette => {
+                if ok {
+                    self.sync_casino_assets(&d);
+                    let landed = d["landed"].as_i64().unwrap_or(0);
+                    let col = d["color"].as_str().unwrap_or("");
+                    let prof = d["profit"].as_i64().unwrap_or(0);
+                    if d["won"] == true {
+                        self.say(format!("Roulette {landed} ({col}): WON +{} SP!", crate::cosmetics::format_points(prof)), Tone::Good);
+                        self.notices.push(Notice::Sound("coin"));
+                    } else {
+                        self.say(format!("Roulette landed {landed} ({col})."), Tone::Bad);
+                        self.notices.push(Notice::Sound("die"));
+                    }
+                    self.casino_anim_at = macroquad::time::get_time();
+                    self.casino_roulette = Some(d);
+                    self.get("/api/casino", Req::Casino);
+                } else {
+                    self.say(err, Tone::Bad);
+                }
+            }
+            Req::CasinoPlinko => {
+                if ok {
+                    self.sync_casino_assets(&d);
+                    let mult = d["multiplier"].as_f64().unwrap_or(0.0);
+                    let prof = d["profit"].as_i64().unwrap_or(0);
+                    if prof > 0 {
+                        self.say(format!("Plinko {mult}x! +{} SP", crate::cosmetics::format_points(prof)), Tone::Good);
+                        self.notices.push(Notice::Sound("coin"));
+                    }
+                    self.casino_anim_at = macroquad::time::get_time();
+                    self.casino_plinko = Some(d);
+                    self.get("/api/casino", Req::Casino);
+                } else {
+                    self.say(err, Tone::Bad);
+                }
+            }
+            Req::CasinoMines => {
+                if ok {
+                    self.sync_casino_assets(&d);
+                    if d["active"] == false {
+                        let prof = d["profit"].as_i64().unwrap_or(0);
+                        if prof > 0 {
+                            self.say(format!("Venom Mines cashed out! +{} SP", crate::cosmetics::format_points(prof)), Tone::Good);
+                            self.notices.push(Notice::Sound("win"));
+                        } else if d["hit_mine"].is_i64() {
+                            self.say("BOOM! You hit a Venom Mine.", Tone::Bad);
+                            self.notices.push(Notice::Sound("die"));
+                        }
+                        self.get("/api/casino", Req::Casino);
+                    } else if d["revealed"].as_array().is_some_and(|a| !a.is_empty()) {
+                        self.notices.push(Notice::Sound("coin"));
+                    }
+                    self.casino_mines = Some(d);
+                } else {
+                    self.say(err, Tone::Bad);
+                }
+            }
+            Req::CasinoCrash => {
+                if ok {
+                    self.sync_casino_assets(&d);
+                    if d["active"] == true {
+                        self.casino_crash_ref = macroquad::time::get_time() - d["elapsed"].as_f64().unwrap_or(0.0);
+                    } else if d["status"] == "cashed_out" {
+                        let prof = d["profit"].as_i64().unwrap_or(0);
+                        let m = d["current_multiplier"].as_f64().unwrap_or(1.0);
+                        self.say(format!("Cashed out at {m:.2}x! +{} SP", crate::cosmetics::format_points(prof)), Tone::Good);
+                        self.notices.push(Notice::Sound("win"));
+                        self.get("/api/casino", Req::Casino);
+                    } else if d["status"] == "crashed" {
+                        let cp = d["crash_point"].as_f64().unwrap_or(1.0);
+                        self.say(format!("Snake crashed at {cp:.2}x!"), Tone::Bad);
+                        self.notices.push(Notice::Sound("die"));
+                        self.get("/api/casino", Req::Casino);
+                    }
+                    self.casino_crash = Some(d);
+                } else {
+                    self.say(err, Tone::Bad);
+                }
+            }
+            Req::CasinoBlackjack => {
+                if ok {
+                    self.sync_casino_assets(&d);
+                    if d["active"] == false {
+                        let prof = d["profit"].as_i64().unwrap_or(0);
+                        if prof > 0 {
+                            self.say(format!("Blackjack WIN! +{} SP", crate::cosmetics::format_points(prof)), Tone::Good);
+                            self.notices.push(Notice::Sound("coin"));
+                        } else if prof < 0 {
+                            self.say("Dealer wins the hand.", Tone::Bad);
+                            self.notices.push(Notice::Sound("die"));
+                        } else {
+                            self.say("Push — all staked assets returned.", Tone::Info);
+                        }
+                        self.get("/api/casino", Req::Casino);
+                    }
+                    self.casino_bj = Some(d);
+                } else {
+                    self.say(err, Tone::Bad);
+                }
+            }
+            Req::CasinoLobbies => {
+                if ok {
+                    if let Some(c) = self.casino.as_mut() {
+                        c["lobbies"] = d["lobbies"].clone();
+                    }
+                }
+            }
+            Req::CasinoLobby => {
+                if ok {
+                    self.sync_casino_assets(&d);
+                    self.casino_lobby = Some(d);
+                } else {
+                    self.say(err, Tone::Bad);
+                }
+            }
+            Req::CasinoLobbyLeave => {
+                if ok {
+                    self.sync_casino_assets(&d);
+                    self.casino_lobby = None;
+                    self.say("Cashed out and left table.", Tone::Info);
+                    self.get("/api/casino", Req::Casino);
+                } else {
+                    self.say(err, Tone::Bad);
+                }
+            }
+        }
+    }
+
+    fn sync_casino_assets(&mut self, d: &Value) {
+        if let Some(assets) = d.get("assets").filter(|a| a.is_object()) {
+            if let Some(w) = assets["wallet"].as_i64() {
+                if let Some(me) = self.me.as_mut() {
+                    me["points"] = json!(w);
+                }
+            }
+            if let Some(c) = self.casino.as_mut() {
+                c["assets"] = assets.clone();
+            }
+        } else if let Some(w) = d.get("wallet").and_then(|v| v.as_i64()) {
+            if let Some(me) = self.me.as_mut() {
+                me["points"] = json!(w);
+            }
         }
     }
 
@@ -1396,6 +1612,14 @@ impl Online {
                 }
                 self.get("/api/bank/events", Req::BankEvents);
                 self.refresh_me();
+            }
+            "casino_lobby" => {
+                if let Some(lid) = m["lobby_id"].as_str() {
+                    let watching = self.casino_lobby.as_ref().and_then(|l| l["id"].as_str()) == Some(lid);
+                    if watching {
+                        self.get(&format!("/api/casino/lobbies/{lid}"), Req::CasinoLobby);
+                    }
+                }
             }
             _ => {}
         }

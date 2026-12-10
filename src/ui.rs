@@ -90,9 +90,21 @@ pub struct Toast {
     pub born: f64,
 }
 
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
+pub enum Theme {
+    #[default]
+    Default,
+    Snake,
+    Bank,
+    Market,
+    Casino,
+    Studio,
+}
+
 pub struct Ui {
     /// the fonts, one per size drawn (and bold or not): see TEXT_SIZES
     fonts: std::cell::RefCell<HashMap<(u16, bool), Font>>,
+    pub theme: Theme,
     pub u: f32,
     pub w: f32,
     pub h: f32,
@@ -125,6 +137,7 @@ impl Ui {
     pub fn new() -> Ui {
         Ui {
             fonts: Default::default(),
+            theme: Theme::Default,
             u: 1.0,
             w: 1280.0,
             h: 720.0,
@@ -306,21 +319,147 @@ impl Ui {
         yy - y - line_h / 2.0
     }
 
-    // ---- shapes
+    // ---- shapes & venue themes
+
+    pub fn theme_accent(&self) -> Color {
+        match self.theme {
+            Theme::Default | Theme::Snake => ACCENT,
+            Theme::Bank => rgb(212, 175, 55),
+            Theme::Market => rgb(244, 114, 182),
+            Theme::Casino => rgb(245, 188, 66),
+            Theme::Studio => rgb(56, 189, 248),
+        }
+    }
+
+    pub fn theme_card(&self) -> (Color, Color, Color) {
+        match self.theme {
+            Theme::Default => (CARD, CARD_HI, LINE),
+            Theme::Snake => (rgb(20, 38, 34), rgb(28, 52, 46), rgb(44, 92, 70)),
+            Theme::Bank => (rgb(16, 35, 30), rgb(24, 52, 44), rgb(176, 145, 68)),
+            Theme::Market => (rgb(36, 19, 52), rgb(52, 28, 74), rgb(184, 78, 146)),
+            Theme::Casino => (rgb(42, 13, 21), rgb(64, 21, 33), rgb(204, 154, 58)),
+            Theme::Studio => (rgb(18, 35, 64), rgb(28, 52, 92), rgb(56, 134, 208)),
+        }
+    }
 
     pub fn background(&self) {
-        // a soft vertical gradient with a faint glow behind the middle
+        let u = self.u;
+        let (top, bot) = match self.theme {
+            Theme::Default => (BG_TOP, BG_BOTTOM),
+            Theme::Snake => (rgb(13, 30, 26), rgb(8, 14, 18)),
+            Theme::Bank => (rgb(10, 30, 25), rgb(5, 12, 12)),
+            Theme::Market => (rgb(38, 14, 54), rgb(12, 7, 22)),
+            Theme::Casino => (rgb(52, 9, 21), rgb(14, 3, 7)),
+            Theme::Studio => (rgb(14, 32, 66), rgb(7, 16, 36)),
+        };
         let steps = 24;
         for i in 0..steps {
             let t = i as f32 / steps as f32;
-            let c = mix(BG_TOP, BG_BOTTOM, t);
+            let c = mix(top, bot, t);
             draw_rectangle(0.0, self.h * t, self.w, self.h / steps as f32 + 1.0, c);
         }
-        // a soft green glow behind the top (many faint circles, so there are no bands)
-        let big = self.w.max(self.h) * 0.75;
-        for k in 0..40 {
-            let r = big * (1.0 - k as f32 / 40.0);
-            draw_circle(self.w * 0.5, self.h * 0.12, r, Color::new(0.13, 0.77, 0.37, 0.0035));
+
+        match self.theme {
+            Theme::Default => {
+                let big = self.w.max(self.h) * 0.75;
+                for k in 0..40 {
+                    let r = big * (1.0 - k as f32 / 40.0);
+                    draw_circle(self.w * 0.5, self.h * 0.12, r, Color::new(0.13, 0.77, 0.37, 0.0035));
+                }
+            }
+            Theme::Snake => {
+                // Soft arcade checkerboard pattern
+                let tile = 44.0 * u;
+                let cols = (self.w / tile).ceil() as i32 + 1;
+                let rows = (self.h / tile).ceil() as i32 + 1;
+                for r in 0..rows {
+                    for c in 0..cols {
+                        if (r + c) % 2 == 0 {
+                            draw_rectangle(c as f32 * tile, r as f32 * tile, tile, tile, Color::new(0.28, 0.86, 0.50, 0.028));
+                        }
+                    }
+                }
+                glow(self.w * 0.5, self.h * 0.14, self.w * 0.45, ACCENT, 0.42);
+            }
+            Theme::Casino => {
+                // Vegas Velvet & Gold Art Deco diamond trellis + warm chandelier glow + animated marquee bulbs
+                let step = 54.0 * u;
+                let lc = Color::new(0.95, 0.74, 0.25, 0.055);
+                let mut x = -self.h;
+                while x < self.w + self.h {
+                    draw_line(x, 0.0, x + self.h, self.h, 1.0, lc);
+                    draw_line(x + self.h, 0.0, x, self.h, 1.0, lc);
+                    x += step;
+                }
+                glow(self.w * 0.5, 40.0 * u, self.w * 0.52, rgb(251, 191, 36), 0.55);
+                glow(self.w * 0.18, self.h * 0.65, self.w * 0.32, rgb(225, 29, 72), 0.42);
+                glow(self.w * 0.82, self.h * 0.65, self.w * 0.32, rgb(225, 29, 72), 0.42);
+                // Top crimson-and-gold Vegas marquee strip with chase bulbs
+                draw_rectangle(0.0, 0.0, self.w, 6.0 * u, rgb(184, 134, 38));
+                let bulb_gap = 28.0 * u;
+                let n = (self.w / bulb_gap).ceil() as i32;
+                let phase = (self.time * 4.5) as i32;
+                for i in 0..=n {
+                    let lit = (i + phase) % 3 == 0;
+                    let bx = i as f32 * bulb_gap + 10.0 * u;
+                    let col = if lit { rgb(255, 232, 130) } else { rgb(135, 86, 26) };
+                    draw_circle(bx, 3.5 * u, if lit { 3.2 * u } else { 2.0 * u }, col);
+                }
+            }
+            Theme::Bank => {
+                // Wall Street / Federal Reserve classical fluted marble columns & antique brass trim
+                let col_w = 78.0 * u;
+                let n = (self.w / col_w).ceil() as i32 + 1;
+                for i in 0..n {
+                    let x = i as f32 * col_w;
+                    draw_rectangle(x, 0.0, col_w * 0.45, self.h, Color::new(0.85, 0.74, 0.40, 0.018));
+                    draw_line(x, 0.0, x, self.h, 1.0, Color::new(0.85, 0.74, 0.40, 0.04));
+                }
+                glow(self.w * 0.5, 45.0 * u, self.w * 0.46, rgb(212, 175, 55), 0.45);
+                draw_rectangle(0.0, 0.0, self.w, 5.0 * u, rgb(186, 152, 66));
+                draw_line(0.0, 8.0 * u, self.w, 8.0 * u, 1.2 * u, alpha(rgb(212, 175, 55), 0.55));
+            }
+            Theme::Market => {
+                // Luxury Boutique & Bazaar overhead spotlights + canopy awning stripe
+                let stripe = 34.0 * u;
+                let n = (self.w / stripe).ceil() as i32 + 1;
+                for i in 0..n {
+                    let col = if i % 2 == 0 { Color::new(0.95, 0.38, 0.68, 0.14) } else { Color::new(0.98, 0.75, 0.15, 0.10) };
+                    draw_rectangle(i as f32 * stripe, 0.0, stripe, 10.0 * u, col);
+                }
+                for fx in [0.22f32, 0.50, 0.78] {
+                    glow(self.w * fx, 56.0 * u, self.w * 0.28, rgb(244, 114, 182), 0.38);
+                }
+                glow(self.w * 0.5, self.h * 0.75, self.w * 0.42, rgb(168, 85, 247), 0.28);
+            }
+            Theme::Studio => {
+                // Architect Blueprint drafting grid + Scratch block color bar
+                let minor = 28.0 * u;
+                let major = minor * 4.0;
+                let c_min = Color::new(0.35, 0.72, 1.0, 0.045);
+                let c_maj = Color::new(0.45, 0.80, 1.0, 0.10);
+                let mut x = 0.0f32;
+                let mut idx = 0;
+                while x <= self.w {
+                    draw_line(x, 0.0, x, self.h, 1.0, if idx % 4 == 0 { c_maj } else { c_min });
+                    x += minor;
+                    idx += 1;
+                }
+                let mut y = 0.0f32;
+                idx = 0;
+                while y <= self.h {
+                    draw_line(0.0, y, self.w, y, 1.0, if idx % 4 == 0 { c_maj } else { c_min });
+                    y += minor;
+                    idx += 1;
+                }
+                let _ = major;
+                // Colorful Scratch-block top accent bar
+                let palette = [rgb(245, 158, 11), rgb(139, 92, 246), rgb(56, 189, 248), rgb(16, 185, 129), rgb(244, 63, 94)];
+                let seg_w = self.w / palette.len() as f32;
+                for (i, &c) in palette.iter().enumerate() {
+                    draw_rectangle(i as f32 * seg_w, 0.0, seg_w + 1.0, 5.0 * u, c);
+                }
+            }
         }
     }
 
@@ -333,9 +472,11 @@ impl Ui {
     }
 
     pub fn card(&self, r: Rect) {
+        let (fill, _, border) = self.theme_card();
         self.shadow(r, 16.0 * self.u, 1.0);
-        rounded(r, 16.0 * self.u, CARD);
-        rounded_outline(r, 16.0 * self.u, 1.0, alpha(LINE, 0.7));
+        rounded(r, 16.0 * self.u, fill);
+        let lw = if matches!(self.theme, Theme::Casino | Theme::Bank) { 1.4 } else { 1.0 };
+        rounded_outline(r, 16.0 * self.u, lw, alpha(border, 0.78));
     }
 
     pub fn card_colored(&self, r: Rect, c: Color) {
@@ -360,10 +501,11 @@ impl Ui {
         let p = self.anim(id ^ 1, press, 30.0);
         let grow = (h * 2.0 - p * 3.0) * self.u;
         let rr = Rect::new(r.x - grow, r.y - grow - h * 1.5 * self.u, r.w + grow * 2.0, r.h + grow * 2.0);
+        let (_, hi, _) = self.theme_card();
         let (bg, fg) = match style {
             Style::Primary => (mix(ACCENT_DARK, ACCENT, 0.35 + h * 0.3), rgb(8, 30, 16)),
-            Style::Secondary => (mix(CARD_HI, lighten(CARD_HI, 0.12), h), INK),
-            Style::Ghost => (alpha(CARD_HI, h * 0.9), if h > 0.5 { INK } else { MUTED }),
+            Style::Secondary => (mix(hi, lighten(hi, 0.14), h), INK),
+            Style::Ghost => (alpha(hi, h * 0.9), if h > 0.5 { INK } else { MUTED }),
             Style::Danger => (mix(rgb(185, 50, 50), C_RED, h * 0.5), WHITE),
             Style::Gold => (mix(rgb(217, 145, 10), C_GOLD, 0.3 + h * 0.4), rgb(40, 25, 0)),
             Style::Tinted(c) => (mix(c, lighten(c, 0.2), h), text_on(c)),
@@ -416,14 +558,16 @@ impl Ui {
 
     /// Tabs; returns the one clicked.
     pub fn tabs(&mut self, labels: &[&str], selected: usize, r: Rect) -> Option<usize> {
-        rounded(r, r.h / 2.0, alpha(BLACK, 0.25));
+        let (_, hi, _) = self.theme_card();
+        let acc = self.theme_accent();
+        rounded(r, r.h / 2.0, alpha(BLACK, 0.32));
         let n = labels.len().max(1);
         let w = r.w / n as f32;
         let id = id_of(&("tabs", labels.join("|")));
         let x = self.anim(id, selected as f32, 16.0);
         let pill = Rect::new(r.x + x * w + 3.0, r.y + 3.0, w - 6.0, r.h - 6.0);
-        rounded(pill, pill.h / 2.0, CARD_HI);
-        rounded_outline(pill, pill.h / 2.0, 1.0, alpha(ACCENT, 0.5));
+        rounded(pill, pill.h / 2.0, hi);
+        rounded_outline(pill, pill.h / 2.0, 1.3, alpha(acc, 0.72));
         let mut out = None;
         let size = (r.h / self.u * 0.4).clamp(11.0, 20.0);
         for (i, l) in labels.iter().enumerate() {
@@ -467,9 +611,10 @@ impl Ui {
         }
         let t = self.anim(id, if on { 1.0 } else { 0.0 }, 18.0);
         let h = self.anim(id ^ 7, if hover { 1.0 } else { 0.0 }, 18.0);
-        rounded(r, r.h / 2.0, mix(mix(CARD_HI, lighten(CARD_HI, 0.1), h), color, t * 0.85));
+        let (_, hi, border) = self.theme_card();
+        rounded(r, r.h / 2.0, mix(mix(hi, lighten(hi, 0.12), h), color, t * 0.85));
         if t < 0.5 {
-            rounded_outline(r, r.h / 2.0, 1.0, alpha(LINE, 1.0));
+            rounded_outline(r, r.h / 2.0, 1.0, alpha(border, 0.8));
         }
         let size = (r.h / self.u * 0.42).clamp(10.0, 18.0);
         let fg = mix(INK, text_on(color), t);
@@ -524,8 +669,11 @@ impl Ui {
         }
         let focused = self.focus == Some(id);
         let f = self.anim(id, if focused { 1.0 } else { 0.0 }, 18.0);
-        rounded(r, 10.0 * self.u, mix(rgb(14, 21, 30), rgb(18, 27, 38), f));
-        rounded_outline(r, 10.0 * self.u, 1.0 + f, mix(LINE, ACCENT, f));
+        let (fill, _, border) = self.theme_card();
+        let acc = self.theme_accent();
+        let well = darken(fill, 0.42);
+        rounded(r, 10.0 * self.u, mix(well, darken(fill, 0.25), f));
+        rounded_outline(r, 10.0 * self.u, 1.0 + f, mix(alpha(border, 0.8), acc, f));
         let mut entered = false;
         if focused && self.input {
             for c in self.chars.clone() {
@@ -578,8 +726,9 @@ impl Ui {
         let id = id_of(&("stepper", key));
         let u = self.u;
         let bw = r.h;
-        rounded(r, 10.0 * u, rgb(14, 21, 30));
-        rounded_outline(r, 10.0 * u, 1.0, LINE);
+        let (fill, hi, border) = self.theme_card();
+        rounded(r, 10.0 * u, darken(fill, 0.42));
+        rounded_outline(r, 10.0 * u, 1.0, alpha(border, 0.8));
         let mut v = value;
         // the buttons
         for (k, (label, delta)) in [("-", -1), ("+", 1)].into_iter().enumerate() {
@@ -592,7 +741,7 @@ impl Ui {
             }
             let h = self.anim(bid, if hover && !at_end { 1.0 } else { 0.0 }, 18.0);
             let inner = Rect::new(br.x + 4.0 * u, br.y + 4.0 * u, br.w - 8.0 * u, br.h - 8.0 * u);
-            rounded(inner, 8.0 * u, mix(CARD_HI, lighten(CARD_HI, 0.15), h));
+            rounded(inner, 8.0 * u, mix(hi, lighten(hi, 0.15), h));
             let col = if at_end { FAINT } else { INK };
             let cx = inner.x + inner.w / 2.0;
             let cy = inner.y + inner.h / 2.0;
@@ -1054,6 +1203,16 @@ pub fn draw_icon(name: &str, x: f32, y: f32, size: f32, c: Color) {
             rounded(Rect::new(x - s * 0.8, y - s * 0.72, s * 1.35, s * 0.52), s * 0.14, c);
             rounded(Rect::new(x - s * 0.55, y - s * 0.12, s * 1.35, s * 0.48), s * 0.14, lighten(c, 0.18));
             rounded(Rect::new(x - s * 0.8, y + s * 0.42, s * 1.15, s * 0.38), s * 0.12, darken(c, 0.12));
+        }
+        "casino" => {
+            // Playing card + poker chip emblem
+            rounded(Rect::new(x - s * 0.76, y - s * 0.82, s * 1.04, s * 1.38), s * 0.16, c);
+            draw_poly(x - s * 0.24, y - s * 0.14, 4, s * 0.28, 0.0, darken(c, 0.45));
+            let cx = x + s * 0.44;
+            let cy = y + s * 0.34;
+            draw_circle(cx, cy, s * 0.46, lighten(c, 0.22));
+            draw_circle_lines(cx, cy, s * 0.36, (t * 0.9).max(1.5), darken(c, 0.35));
+            draw_circle(cx, cy, s * 0.18, darken(c, 0.25));
         }
         _ => draw_circle(x, y, s * 0.5, c),
     }

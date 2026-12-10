@@ -48,14 +48,20 @@ impl App {
         let tw = self.ui.text("Crustacean", w / 2.0, ty, 76.0 * pulse, INK, Align::Center, true);
         let apple = vec2(w / 2.0 + tw / 2.0 + 30.0 * u, ty - 6.0 * u + (t * 3.0).sin() * 4.0 * u);
         crate::render::draw_fruit("apple", apple, 22.0 * u);
-        self.ui.text("Eat. Grow. Don't crash.", w / 2.0, ty + 50.0 * u, 18.0, MUTED, Align::Center, false);
+        self.ui.text("Created by Charlie Kulak and AI", w / 2.0, ty + 50.0 * u, 18.0, MUTED, Align::Center, false);
 
-        // corners: the leaderboard (left) and your profile (right)
+        // corners: Settings gear to the left of Leaderboard (same circle style), and your profile on the right
         let cr = 30.0 * u;
-        if self.ui.round_button("trophy", vec2(26.0 * u + cr, 26.0 * u + cr), cr, rgb(217, 145, 10)) {
+        let gc = vec2(26.0 * u + cr, 26.0 * u + cr);
+        if self.ui.round_button("gear", gc, cr, rgb(92, 108, 132)) {
+            self.go(Screen::Settings);
+        }
+        self.ui.text("Settings", gc.x, gc.y + cr + 14.0 * u, 13.0, MUTED, Align::Center, true);
+        let lc = vec2(gc.x + cr * 2.0 + 26.0 * u, gc.y);
+        if self.ui.round_button("trophy", lc, cr, rgb(217, 145, 10)) {
             self.go(Screen::Leaderboard);
         }
-        self.ui.text("Leaderboard", 26.0 * u + cr, 26.0 * u + cr * 2.0 + 14.0 * u, 13.0, MUTED, Align::Center, true);
+        self.ui.text("Leaderboard", lc.x, lc.y + cr + 14.0 * u, 13.0, MUTED, Align::Center, true);
         let pc = vec2(w - 26.0 * u - cr, 26.0 * u + cr);
         if self.online.logged_in() {
             let me = self.online.me.clone();
@@ -87,25 +93,20 @@ impl App {
         }
 
         let tiles = [
-            Tile { label: "Story", sub: "80 levels, 8 bosses", icon: "crown", color: rgb(234, 88, 12), to: Screen::Story },
-            Tile { label: "Speedrun", sub: "Records & weekly runs", icon: "timer", color: rgb(59, 130, 246), to: Screen::Speedrun },
-            Tile { label: "Online", sub: "Versus, ranked or not", icon: "globe", color: rgb(20, 184, 166), to: Screen::Online },
-            Tile { label: "Store", sub: "Skins, crates, market", icon: "cart", color: rgb(236, 72, 153), to: Screen::Store },
-            Tile { label: "Bank", sub: "Vaults, credit & loans", icon: "bank", color: rgb(16, 185, 129), to: Screen::Bank },
-            Tile { label: "Studio", sub: "Scratch game maker", icon: "blocks", color: rgb(139, 92, 246), to: Screen::Studio },
-            Tile { label: "Battle Pass", sub: "This week's rewards", icon: "star", color: rgb(168, 85, 247), to: Screen::Pass },
-            Tile { label: "Daily", sub: "Three challenges a day", icon: "calendar", color: rgb(245, 158, 11), to: Screen::Daily },
-            Tile { label: "Packs", sub: "Board colours", icon: "palette", color: rgb(34, 197, 94), to: Screen::Packs },
-            Tile { label: "Settings", sub: "3D view, sound, server", icon: "gear", color: rgb(100, 116, 139), to: Screen::Settings },
+            Tile { label: "Snake", sub: "Play, Story, Speedrun, Daily", icon: "crown", color: rgb(34, 197, 94), to: Screen::Snake },
+            Tile { label: "Banking", sub: "Vaults, stocks & loans", icon: "bank", color: rgb(212, 175, 55), to: Screen::Bank },
+            Tile { label: "Market", sub: "Skins, crates & trades", icon: "cart", color: rgb(236, 72, 153), to: Screen::Store },
+            Tile { label: "Casino", sub: "Poker, slots & asset bets", icon: "casino", color: rgb(225, 29, 72), to: Screen::Casino },
+            Tile { label: "Studio", sub: "Scratch game maker", icon: "blocks", color: rgb(56, 189, 248), to: Screen::Studio },
         ];
-        let cols = if w > 1060.0 * u { 5 } else if w > 760.0 * u { 4 } else if w > 520.0 * u { 3 } else { 2 };
-        let gap = 14.0 * u;
-        let tw_ = ((w - 40.0 * u).min(1120.0 * u) - gap * (cols as f32 - 1.0)) / cols as f32;
-        let th = 96.0 * u;
+        let cols = if w > 1060.0 * u { 5 } else if w > 720.0 * u { 3 } else { 2 };
+        let gap = 16.0 * u;
+        let tw_ = ((w - 40.0 * u).min(1160.0 * u) - gap * (cols as f32 - 1.0)) / cols as f32;
+        let th = 114.0 * u;
         let rows = tiles.len().div_ceil(cols);
         let total_w = tw_ * cols as f32 + gap * (cols as f32 - 1.0);
         let x0 = w / 2.0 - total_w / 2.0;
-        let y0 = (play.y + play.h + 28.0 * u).min(h - rows as f32 * (th + gap) - 30.0 * u);
+        let y0 = (play.y + play.h + 36.0 * u).min(h - rows as f32 * (th + gap) - 96.0 * u);
         for (i, tile) in tiles.iter().enumerate() {
             let (cx, cy) = (i % cols, i / cols);
             // centre the last row
@@ -133,6 +134,40 @@ impl App {
             #[cfg(not(target_arch = "wasm32"))]
             {
                 self.quit = true;
+            }
+        }
+    }
+
+    pub fn snake_hub_screen(&mut self) {
+        let area = self.page("Snake", "crown");
+        let u = self.ui.u;
+        self.ui.text(
+            "Choose a Snake mode — custom boards, Story campaign, Speedruns, Online Versus, Daily Challenges, or this week's Battle Pass.",
+            area.x,
+            area.y + 12.0 * u,
+            15.0,
+            MUTED,
+            Align::Left,
+            false,
+        );
+        let tiles = [
+            Tile { label: "Play", sub: "Custom board, 17 modes, up to 1000x1000", icon: "play", color: rgb(34, 197, 94), to: Screen::Setup },
+            Tile { label: "Story", sub: "80 campaign levels & 8 boss duels", icon: "crown", color: rgb(234, 88, 12), to: Screen::Story },
+            Tile { label: "Speedrun", sub: "World records, weekly & community runs", icon: "timer", color: rgb(59, 130, 246), to: Screen::Speedrun },
+            Tile { label: "Online Versus", sub: "Ranked or unranked multiplayer matches", icon: "globe", color: rgb(20, 184, 166), to: Screen::Online },
+            Tile { label: "Daily", sub: "Three daily challenges & login streak", icon: "calendar", color: rgb(245, 158, 11), to: Screen::Daily },
+            Tile { label: "Battle Pass", sub: "This week's XP reward track", icon: "star", color: rgb(168, 85, 247), to: Screen::Pass },
+        ];
+        let cols = if area.w > 860.0 * u { 3 } else if area.w > 540.0 * u { 2 } else { 1 };
+        let gap = 18.0 * u;
+        let cw = (area.w - gap * (cols as f32 - 1.0)) / cols as f32;
+        let ch = 136.0 * u;
+        let y0 = area.y + 44.0 * u;
+        for (i, tile) in tiles.iter().enumerate() {
+            let (cx, cy) = (i % cols, i / cols);
+            let r = Rect::new(area.x + cx as f32 * (cw + gap), y0 + cy as f32 * (ch + gap), cw, ch);
+            if self.tile(r, tile) {
+                self.go(tile.to);
             }
         }
     }
@@ -658,12 +693,16 @@ impl App {
         }
     }
 
-    // ---- packs
+    // ---- packs (embedded inside Settings -> Packs tab, and kept as a helper)
 
     pub fn packs_screen(&mut self) {
         let area = self.page("Packs", "palette");
+        self.packs_body(area);
+    }
+
+    fn packs_body(&mut self, area: Rect) {
         let u = self.ui.u;
-        self.ui.text("Board colours. Shop packs are bought in the Store; the rarest come from loot boxes.", area.x, area.y + 12.0 * u, 15.0, MUTED, Align::Left, false);
+        self.ui.text("Board colours. Shop packs are bought in the Market; the rarest come from loot boxes.", area.x, area.y + 12.0 * u, 15.0, MUTED, Align::Left, false);
         let grid = Rect::new(area.x, area.y + 36.0 * u, area.w, area.h - 36.0 * u);
         let mut items: Vec<(String, String, String, Vec<(u8, u8, u8)>)> = vec![("".into(), "Classic".into(), "common".into(),
             vec![(170, 215, 81), (162, 209, 73), (231, 71, 29)])];
@@ -712,15 +751,25 @@ impl App {
         self.ui.end_scroll();
     }
 
-    // ---- settings
+    // ---- settings (General + Packs)
 
     pub fn settings_screen(&mut self) {
         let area = self.page("Settings", "gear");
         let u = self.ui.u;
-        let w = area.w.min(640.0 * u);
-        let x = area.x + (area.w - w) / 2.0;
-        let mut y = area.y + 10.0 * u;
-        let card = Rect::new(x, y, w, 430.0 * u);
+        let tab = self.tab(Screen::Settings);
+        let tab_r = Rect::new(area.x, area.y, area.w.min(420.0 * u), 44.0 * u);
+        if let Some(t) = self.ui.tabs(&["General", "Board Packs"], tab, tab_r) {
+            self.set_tab(Screen::Settings, t);
+        }
+        let body = Rect::new(area.x, area.y + 58.0 * u, area.w, area.h - 58.0 * u);
+        if tab == 1 {
+            self.packs_body(body);
+            return;
+        }
+        let w = body.w.min(640.0 * u);
+        let x = body.x + (body.w - w) / 2.0;
+        let mut y = body.y + 6.0 * u;
+        let card = Rect::new(x, y, w, 400.0 * u);
         self.ui.card(card);
         y += 20.0 * u;
         let row = |y: f32| Rect::new(x + 24.0 * u, y, w - 48.0 * u, 44.0 * u);
@@ -781,12 +830,15 @@ impl App {
             self.ui.text(status.0, x + 24.0 * u, y + 8.0 * u, 14.0, status.1, Align::Left, true);
         }
         let _ = y;
-        let help = Rect::new(x, card.y + card.h + 16.0 * u, w, 120.0 * u);
+        let help = Rect::new(x, card.y + card.h + 16.0 * u, w, 128.0 * u);
         self.ui.card(help);
         self.ui.text("Controls", help.x + 24.0 * u, help.y + 28.0 * u, 18.0, INK, Align::Left, true);
+        if self.ui.button("What's New", Rect::new(help.x + help.w - 150.0 * u, help.y + 14.0 * u, 126.0 * u, 34.0 * u), Style::Gold) {
+            self.show_whats_new = true;
+        }
         self.ui.text("Arrow keys or WASD to steer (swipe on touch screens)  ·  P or Space to pause",
-                     help.x + 24.0 * u, help.y + 60.0 * u, 14.0, MUTED, Align::Left, false);
-        self.ui.text("R to restart  ·  Esc to quit a game, or go back  ·  1 2 3 switch tabs", help.x + 24.0 * u, help.y + 86.0 * u, 14.0, MUTED, Align::Left, false);
+                     help.x + 24.0 * u, help.y + 66.0 * u, 14.0, MUTED, Align::Left, false);
+        self.ui.text("R to restart  ·  Esc to quit a game, or go back  ·  1 2 3 switch tabs", help.x + 24.0 * u, help.y + 94.0 * u, 14.0, MUTED, Align::Left, false);
     }
 }
 

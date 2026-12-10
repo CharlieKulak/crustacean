@@ -16,10 +16,13 @@ use std::collections::HashMap;
 
 pub const TURN_CELL_MS: f64 = 85.0;
 pub const VERSION: &str = env!("CARGO_PKG_VERSION");
+/// Unique identifier for the current update's "What's New" changelog popup.
+pub const UPDATE_TAG: &str = concat!(env!("CARGO_PKG_VERSION"), "-grand-casino-hub");
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Hash)]
 pub enum Screen {
     Menu,
+    Snake,
     Setup,
     Play,
     Speedrun,
@@ -36,6 +39,7 @@ pub enum Screen {
     Story,
     Duel,
     Bank,
+    Casino,
     Studio,
 }
 
@@ -154,6 +158,10 @@ pub struct App {
     pub jackpot_anim: Option<(Value, f64)>,
     /// Scratch-style Game Studio editor and player state.
     pub studio: crate::screens_studio::StudioState,
+    /// OpenSnake Grand Casino wager & lobby UI state.
+    pub casino_ui: crate::screens_casino::CasinoState,
+    /// Show the "What's New" changelog modal when the game updates.
+    pub show_whats_new: bool,
     /// Another OpenSnake game is running on this computer: wait for it to close.
     pub blocked: bool,
     blocked_checked: f64,
@@ -209,6 +217,7 @@ impl App {
             let mut p = s.splitn(2, ':');
             Some((p.next()?.to_string(), p.next()?.to_string(), 0))
         });
+        let show_whats_new = shot.is_none() && settings.last_seen_version != UPDATE_TAG;
         let mut app = App {
             ui: Ui::new(),
             settings,
@@ -242,6 +251,8 @@ impl App {
             jackpot_seen: None,
             jackpot_anim: None,
             studio: crate::screens_studio::StudioState::default(),
+            casino_ui: crate::screens_casino::CasinoState::default(),
+            show_whats_new,
             blocked,
             blocked_checked: get_time(),
         };
@@ -327,6 +338,9 @@ impl App {
                     o.get("/api/bank", Req::Bank);
                 }
             }
+            Screen::Casino => {
+                o.get("/api/casino", Req::Casino);
+            }
             Screen::Studio => {
                 o.studio_query.clear();
                 o.get("/api/studio/templates", Req::StudioTemplates);
@@ -342,6 +356,11 @@ impl App {
     pub fn open_named(&mut self, name: &str) {
         let (screen, tab) = match name {
             "menu" => (Screen::Menu, 0),
+            "snake" => (Screen::Snake, 0),
+            "whatsnew" => {
+                self.show_whats_new = true;
+                (Screen::Menu, 0)
+            }
             "setup" => (Screen::Setup, 0),
             "speedrun" => (Screen::Speedrun, 0),
             "weekly" => (Screen::Speedrun, 1),
@@ -383,7 +402,7 @@ impl App {
             "pass" => (Screen::Pass, 0),
             "daily" => (Screen::Daily, 0),
             "leaderboard" => (Screen::Leaderboard, 0),
-            "packs" => (Screen::Packs, 0),
+            "packs" => (Screen::Settings, 1),
             "settings" => (Screen::Settings, 0),
             "story" => (Screen::Story, 0),
             "bank" => (Screen::Bank, 0),
@@ -391,6 +410,12 @@ impl App {
             "bankloans" => (Screen::Bank, 2),
             "bankevents" => (Screen::Bank, 3),
             "bankguide" => (Screen::Bank, 4),
+            "casino" => (Screen::Casino, 0),
+            "casinobj" => (Screen::Casino, 1),
+            "casinoslots" => (Screen::Casino, 2),
+            "casinoroulette" => (Screen::Casino, 3),
+            "casinooriginals" => (Screen::Casino, 4),
+            "casinostats" => (Screen::Casino, 5),
             "studio" => (Screen::Studio, 0),
             "studioeditor" => (Screen::Studio, 1),
             "studiotemplates" => (Screen::Studio, 2),
@@ -575,11 +600,23 @@ impl App {
         self.online.poll(now);
         self.handle_notices();
         self.update();
+        self.ui.theme = match self.screen {
+            Screen::Casino => Theme::Casino,
+            Screen::Bank => Theme::Bank,
+            Screen::Store => Theme::Market,
+            Screen::Studio => Theme::Studio,
+            Screen::Snake | Screen::Setup | Screen::Story | Screen::Speedrun | Screen::Online | Screen::Daily | Screen::Pass => Theme::Snake,
+            _ => Theme::Default,
+        };
         clear_background(BG_BOTTOM);
         self.ui.background();
+        if self.show_whats_new {
+            self.ui.input = false;
+        }
         let enter = ((self.ui.time - self.entered) as f32 * 5.0).min(1.0);
         match self.screen {
             Screen::Menu => self.menu(),
+            Screen::Snake => self.snake_hub_screen(),
             Screen::Setup => self.setup_screen(),
             Screen::Play => self.play_screen(),
             Screen::Speedrun => self.speedrun_screen(),
@@ -596,6 +633,7 @@ impl App {
             Screen::Story => self.story_screen(),
             Screen::Duel => self.duel_screen(),
             Screen::Bank => self.bank_screen(),
+            Screen::Casino => self.casino_screen(),
             Screen::Studio => self.studio_screen(),
         }
         // a quick fade as a new screen comes in
@@ -1178,12 +1216,38 @@ impl App {
         let w = self.ui.w;
         let top = 16.0 * u;
         let hh = 52.0 * u;
+        let back_to = match self.screen {
+            Screen::Setup | Screen::Story | Screen::Speedrun | Screen::Online | Screen::Daily | Screen::Pass => Screen::Snake,
+            Screen::Packs => Screen::Settings,
+            _ => Screen::Menu,
+        };
         if self.ui.button_icon("", "back", Rect::new(20.0 * u, top, hh, hh), Style::Secondary) || self.ui.hotkey(KeyCode::Escape) {
-            self.go(Screen::Menu);
+            self.go(back_to);
         }
         let tx = 20.0 * u + hh + 16.0 * u;
-        draw_icon(icon, tx + 14.0 * u, top + hh / 2.0, 28.0 * u, ACCENT);
-        self.ui.text(title, tx + 36.0 * u, top + hh / 2.0, 30.0, INK, Align::Left, true);
+        let acc = self.ui.theme_accent();
+        draw_circle(tx + 14.0 * u, top + hh / 2.0, 21.0 * u, alpha(acc, 0.2));
+        draw_circle_lines(tx + 14.0 * u, top + hh / 2.0, 21.0 * u, 1.4 * u, alpha(acc, 0.55));
+        draw_icon(icon, tx + 14.0 * u, top + hh / 2.0, 25.0 * u, acc);
+        let tw = self.ui.text(title, tx + 44.0 * u, top + hh / 2.0, 30.0, INK, Align::Left, true);
+        let venue_tag = match self.ui.theme {
+            Theme::Casino => Some("VEGAS LOUNGE · MULTI-ASSET"),
+            Theme::Bank => Some("SNAKE RESERVE · VAULTS & EXCHANGE"),
+            Theme::Market => Some("GRAND BAZAAR · SKINS & TRADES"),
+            Theme::Studio => Some("BLUEPRINT WORKBENCH"),
+            Theme::Snake if self.screen == Screen::Snake => Some("ARCADE ARENA"),
+            _ => None,
+        };
+        if let Some(tag) = venue_tag {
+            if w > 760.0 * u {
+                let bx = tx + 58.0 * u + tw;
+                let bw = self.ui.measure(tag, 10.5, true) + 20.0 * u;
+                let br = Rect::new(bx, top + hh / 2.0 - 12.0 * u, bw, 24.0 * u);
+                rounded(br, 12.0 * u, alpha(acc, 0.16));
+                rounded_outline(br, 12.0 * u, 1.0 * u, alpha(acc, 0.55));
+                self.ui.text(tag, br.x + br.w / 2.0, br.y + br.h / 2.0, 10.5, lighten(acc, 0.15), Align::Center, true);
+            }
+        }
         self.points_chip(w - 20.0 * u, top + hh / 2.0);
         let max_w = 1180.0 * u;
         let cw = (w - 40.0 * u).min(max_w);
@@ -1208,8 +1272,9 @@ impl App {
     pub fn empty_state(&mut self, area: Rect, icon: &str, title: &str, body: &str, button: Option<&str>) -> bool {
         let u = self.ui.u;
         let cy = area.y + area.h * 0.42;
-        draw_circle(area.x + area.w / 2.0, cy - 60.0 * u, 42.0 * u, alpha(ACCENT, 0.12));
-        draw_icon(icon, area.x + area.w / 2.0, cy - 60.0 * u, 40.0 * u, ACCENT);
+        let acc = self.ui.theme_accent();
+        draw_circle(area.x + area.w / 2.0, cy - 60.0 * u, 42.0 * u, alpha(acc, 0.14));
+        draw_icon(icon, area.x + area.w / 2.0, cy - 60.0 * u, 40.0 * u, acc);
         self.ui.text(title, area.x + area.w / 2.0, cy + 6.0 * u, 24.0, INK, Align::Center, true);
         self.ui.text(body, area.x + area.w / 2.0, cy + 38.0 * u, 16.0, MUTED, Align::Center, false);
         if let Some(b) = button {
@@ -1650,6 +1715,74 @@ impl App {
         self.ui.input = false;
     }
 
+    fn whats_new_popup(&mut self) {
+        if !self.show_whats_new {
+            return;
+        }
+        let u = self.ui.u;
+        let (w, h) = (self.ui.w, self.ui.h);
+        self.ui.input = true;
+        draw_rectangle(0.0, 0.0, w, h, alpha(BLACK, 0.78));
+
+        let cw = (650.0 * u).min(w - 32.0 * u);
+        let ch = (540.0 * u).min(h - 32.0 * u);
+        let r = Rect::new((w - cw) / 2.0, (h - ch) / 2.0, cw, ch);
+        self.ui.shadow(r, 18.0 * u, 1.5);
+        rounded(r, 18.0 * u, rgb(20, 28, 42));
+        rounded_outline(r, 18.0 * u, 2.0 * u, alpha(C_GOLD, 0.72));
+
+        // Top celebration banner
+        let banner = Rect::new(r.x, r.y, r.w, 86.0 * u);
+        rounded(banner, 18.0 * u, rgb(34, 22, 46));
+        draw_rectangle(r.x, r.y + 62.0 * u, r.w, 24.0 * u, rgb(34, 22, 46));
+        draw_line(r.x + 16.0 * u, r.y + 86.0 * u, r.x + r.w - 16.0 * u, r.y + 86.0 * u, 1.5 * u, alpha(C_GOLD, 0.45));
+        glow(r.x + 48.0 * u, r.y + 44.0 * u, 44.0 * u, C_GOLD, 0.55);
+        draw_icon("star", r.x + 46.0 * u, r.y + 44.0 * u, 30.0 * u, C_GOLD);
+        self.ui.text(&format!("What's New in Crustacean v{VERSION}!"), r.x + 78.0 * u, r.y + 34.0 * u, 24.0, INK, Align::Left, true);
+        self.ui.text("Grand Casino, Multi-Asset Betting, Umbrella Hubs & Bespoke Venue Themes", r.x + 78.0 * u, r.y + 60.0 * u, 13.0, C_GOLD, Align::Left, false);
+
+        // Changelog items
+        let notes: &[(&str, &str, Color, &str)] = &[
+            ("GRAND CASINO", "casino", rgb(225, 29, 72),
+             "Texas Hold'em Poker, Multiplayer Blackjack & 3-Card Asset Showdown lobbies (with AI bots), plus Solo Blackjack, Snake Slots, European Roulette, Venom Mines, Snake Crash, and Serpent Plinko!"),
+            ("BET ALMOST ANYTHING", "coin", C_GOLD,
+             "Wager any mix of Wallet SP, Bank Standard Savings, tradeable Skins/Packs, and live Bank Stocks. Win house games to keep your skins & stocks + SP profit, or win opponents' assets right out of Poker & Showdown pots!"),
+            ("CLEANER UMBRELLA HUBS", "crown", ACCENT,
+             "Streamlined home menu with 5 umbrella hubs: Snake (Play, Story, Speedrun, Online, Daily, Battle Pass), Banking, Market, Casino, and Studio — with Settings & Packs tucked cleanly into the top-left gear!"),
+            ("BESPOKE VENUE THEMES", "palette", C_PURPLE,
+             "Every venue now has its own look & atmosphere: Vegas Velvet & Gold Casino, Marble & Brass Bank, Boutique Spotlight Market, Blueprint Scratch Studio, and Arcade Checkerboard Snake!"),
+            ("BANKING & GAME STUDIO", "bank", rgb(16, 185, 129),
+             "Savings & High-Yield vaults, buyable Silver/Gold/Platinum vault insurance, live 4-ticker Stock Market, FICO-style Loans, and a full Scratch-style Game Studio with sprite/sound editors & NPCs."),
+        ];
+
+        let list_r = Rect::new(r.x + 20.0 * u, r.y + 98.0 * u, r.w - 40.0 * u, r.h - 170.0 * u);
+        let row_h = 84.0 * u;
+        let off = self.ui.begin_scroll("whats_new_list", list_r, notes.len() as f32 * (row_h + 10.0 * u));
+        for (i, (tag, ic, col, desc)) in notes.iter().enumerate() {
+            let rr = Rect::new(list_r.x, list_r.y + i as f32 * (row_h + 10.0 * u) - off, list_r.w - 10.0 * u, row_h);
+            if !self.ui.visible(rr) {
+                continue;
+            }
+            rounded(rr, 12.0 * u, CARD_HI);
+            rounded(Rect::new(rr.x, rr.y, 5.0 * u, rr.h), 3.0 * u, *col);
+            draw_circle(rr.x + 30.0 * u, rr.y + rr.h * 0.5, 18.0 * u, alpha(*col, 0.18));
+            draw_icon(ic, rr.x + 30.0 * u, rr.y + rr.h * 0.5, 20.0 * u, lighten(*col, 0.15));
+            self.ui.text(tag, rr.x + 58.0 * u, rr.y + 18.0 * u, 13.0, lighten(*col, 0.2), Align::Left, true);
+            self.ui.wrapped(desc, rr.x + 58.0 * u, rr.y + 34.0 * u, rr.w - 70.0 * u, 12.0, MUTED, false);
+        }
+        self.ui.end_scroll();
+
+        let btn_r = Rect::new(r.x + r.w / 2.0 - 130.0 * u, r.y + r.h - 56.0 * u, 260.0 * u, 42.0 * u);
+        if self.ui.button("Awesome — Let's Play!", btn_r, Style::Gold)
+            || self.ui.hotkey(KeyCode::Enter)
+            || self.ui.hotkey(KeyCode::Escape)
+        {
+            self.show_whats_new = false;
+            self.settings.last_seen_version = UPDATE_TAG.into();
+            self.settings.save();
+        }
+    }
+
     fn overlays(&mut self) {
         if self.draft.is_some() {
             if self.screen == Screen::Speedrun {
@@ -1668,6 +1801,7 @@ impl App {
         if self.reveal.is_some() {
             crate::screens_shop::draw_reveal(self);
         }
+        self.whats_new_popup();
         self.presence_popup();
         let invite = self.online.invite.clone();
         if let Some((m, _)) = invite {
