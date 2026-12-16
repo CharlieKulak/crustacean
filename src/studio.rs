@@ -4,7 +4,7 @@
 
 use crate::cosmetics::{hex, skin_outline, Skin};
 use crate::pyrandom::PyRandom;
-use crate::render::{body_color, draw_fruit, dunce_cap, mod_badge, poison_fruit, shield_icon, BoardColors, PORTAL_COLORS};
+use crate::render::{body_color, draw_fruit, dunce_cap, mod_badge, poison_fruit, shield_icon, slayer_visor, BoardColors, PORTAL_COLORS};
 use crate::screens_social::{decode_b64, encode_b64};
 use crate::ui::{alpha, darken, mix, rgb, rgbt, rounded, rounded_outline, Align, Ui, ACCENT, CARD_HI, C_BLUE, C_GOLD, INK};
 use macroquad::prelude::*;
@@ -2931,6 +2931,9 @@ fn draw_studio_snake_skinned(
         }
         if skin.pattern == "moderator" {
             mod_badge(head, c, 1.0);
+        }
+        if skin.pattern == "slayer" {
+            slayer_visor(head, c, 1.0);
         }
     }
     if shielded {

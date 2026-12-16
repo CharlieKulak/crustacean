@@ -675,6 +675,29 @@ pub fn draw_snake(g: &Game, idx: usize, t: f32, skin: &Skin, board: &Rect, c: f3
     if skin.pattern == "moderator" {
         mod_badge(head, c, fade);
     }
+    if skin.pattern == "slayer" {
+        slayer_visor(head, c, fade);
+    }
+}
+
+/// The VOOM Slayer crossover skin's helmet crest & glowing tactical visor on the snake's head.
+pub fn slayer_visor(head: Vec2, c: f32, fade: f32) {
+    let p = head + vec2(0.0, -c * 0.42);
+    let w = c * 0.86;
+    let h = c * 0.44;
+    let armor = alpha(rgb(48, 82, 42), fade);
+    let steel = alpha(rgb(28, 34, 38), fade);
+    let glow = alpha(rgb(255, 84, 38), fade);
+    let shine = alpha(rgb(255, 206, 112), 0.85 * fade);
+    // Helmet dome + shadow
+    draw_rectangle(p.x - w * 0.5 + c * 0.03, p.y - h * 0.55 + c * 0.04, w, h * 0.95, alpha(BLACK, 0.25 * fade));
+    draw_rectangle(p.x - w * 0.5, p.y - h * 0.55, w, h * 0.68, armor);
+    draw_triangle(vec2(p.x - w * 0.5, p.y - h * 0.55), vec2(p.x + w * 0.5, p.y - h * 0.55),
+                  vec2(p.x, p.y - h * 1.05), alpha(rgb(64, 110, 52), fade));
+    // Armored brow frame + glowing crimson-amber visor slit
+    draw_rectangle(p.x - w * 0.44, p.y - h * 0.14, w * 0.88, h * 0.46, steel);
+    draw_rectangle(p.x - w * 0.36, p.y - h * 0.05, w * 0.72, h * 0.28, glow);
+    draw_rectangle(p.x - w * 0.28, p.y - h * 0.02, w * 0.34, h * 0.10, shine);
 }
 
 /// The Moderator skin's badge: a gold shield with a star, on the snake's head.
@@ -860,6 +883,9 @@ pub fn skin_preview(skin: &Skin, r: Rect, now: f64) {
     }
     if skin.pattern == "moderator" {
         mod_badge(head, c, 1.0);
+    }
+    if skin.pattern == "slayer" {
+        slayer_visor(head, c, 1.0);
     }
 }
 

@@ -3,7 +3,7 @@
 use crate::app::{App, Screen};
 use crate::cosmetics::{catalog, format_points};
 use crate::online::{urlencode, Req};
-use crate::render::{draw_fruit, key_icon, shield_icon};
+use crate::render::{draw_fruit, key_icon, shield_icon, skin_preview};
 use crate::ui::*;
 use macroquad::prelude::*;
 use serde_json::{json, Value};
@@ -150,11 +150,13 @@ impl App {
         let requests = self.online.friends.as_ref().and_then(|f| f["incoming"].as_array().map(|a| a.len())).unwrap_or(0);
         let l1 = if requests > 0 { format!("Friends ({requests})") } else { "Friends".into() };
         let l2 = if unread > 0 { format!("Messages ({unread})") } else { "Messages".into() };
-        let tw = (480.0 * u).min(area.w);
-        if let Some(t) = self.ui.tabs(&["Profile", &l1, &l2], tab, Rect::new(area.x, area.y, tw, 44.0 * u)) {
+        let linked_voom = self.online.me.as_ref().and_then(|m| m["linked_voom"].as_str()).unwrap_or("");
+        let l3 = if !linked_voom.is_empty() { "VOOM (Linked)" } else { "Link VOOM" };
+        let tw = (640.0 * u).min(area.w);
+        if let Some(t) = self.ui.tabs(&["Profile", &l1, &l2, l3], tab, Rect::new(area.x, area.y, tw, 44.0 * u)) {
             self.set_tab(Screen::Profile, t);
         }
-        for (k, i) in [(KeyCode::Key1, 0), (KeyCode::Key2, 1), (KeyCode::Key3, 2)] {
+        for (k, i) in [(KeyCode::Key1, 0), (KeyCode::Key2, 1), (KeyCode::Key3, 2), (KeyCode::Key4, 3)] {
             if self.ui.hotkey(k) {
                 self.set_tab(Screen::Profile, i);
             }
@@ -163,7 +165,8 @@ impl App {
         match tab {
             0 => self.my_profile(body),
             1 => self.friends(body),
-            _ => self.messages(body),
+            2 => self.messages(body),
+            _ => self.linked_accounts(body),
         }
         if self.fields.get("view_profile").is_some_and(|s| !s.is_empty()) {
             self.profile_popup();
@@ -223,6 +226,10 @@ impl App {
         let rc = rgbt(crate::cosmetics::hex(&cat.ranks[ri].color));
         draw_icon("crown", card.x + 154.0 * u, card.y + 92.0 * u, 20.0 * u, rc);
         self.ui.text(&format!("{rank}  ·  {} RP", me["rp"].as_i64().unwrap_or(0)), card.x + 170.0 * u, card.y + 92.0 * u, 16.0, rc, Align::Left, true);
+        let linked_voom = me["linked_voom"].as_str().unwrap_or("");
+        if !linked_voom.is_empty() {
+            self.ui.text(&format!("VOOM Linked: {linked_voom}"), card.x + 142.0 * u, card.y + 116.0 * u, 13.0, ACCENT, Align::Left, true);
+        }
         // the next rank and its rewards
         let rp = me["rp"].as_i64().unwrap_or(0);
         let mut y = card.y + 150.0 * u;
@@ -636,6 +643,107 @@ impl App {
             self.ui.focus = Some(id_of(&("input", "dm")));
         }
         self.fields.insert("dm", text);
+    }
+
+    fn linked_accounts(&mut self, body: Rect) {
+        let u = self.ui.u;
+        let Some(st) = self.online.voom_link.clone() else {
+            self.loading(body);
+            return;
+        };
+        let cat = catalog();
+        // Top crossover rewards banner with animated VOOM Slayer preview
+        let banner_h = 152.0 * u;
+        let banner = Rect::new(body.x, body.y, body.w, banner_h);
+        self.ui.card(banner);
+        if let Some(sk) = cat.skin("voom_slayer") {
+            let preview_r = Rect::new(banner.x + 18.0 * u, banner.y + 22.0 * u, 176.0 * u, 108.0 * u);
+            rounded(preview_r, 12.0 * u, rgb(18, 26, 36));
+            skin_preview(sk, preview_r, self.now_ms());
+        }
+        let tx = banner.x + 214.0 * u;
+        self.ui.text("OPENSNAKE x VOOM CROSSOVER", tx, banner.y + 34.0 * u, 12.0, C_GOLD, Align::Left, true);
+        self.ui.text("Link Your VOOM Account (Verified)", tx, banner.y + 62.0 * u, 22.0, INK, Align::Left, true);
+        self.ui.text("OpenSnake reward: Mythic VOOM Slayer skin + 1,500 Snake Points",
+                     tx, banner.y + 94.0 * u, 14.0, rgb(255, 132, 92), Align::Left, true);
+        self.ui.text("VOOM reward: Exclusive OPENSNAKE VIPER armor + 1 Supply Crate",
+                     tx, banner.y + 118.0 * u, 14.0, ACCENT, Align::Left, true);
+
+        let y0 = banner.y + banner_h + 16.0 * u;
+        let rem_h = (body.h - banner_h - 16.0 * u).max(240.0 * u);
+        if st["linked"] == true {
+            let card = Rect::new(body.x, y0, body.w, 196.0 * u);
+            self.ui.card(card);
+            let vuser = st["voom_user"].as_str().unwrap_or("");
+            self.ui.text("VERIFIED LINK ACTIVE", card.x + 24.0 * u, card.y + 34.0 * u, 12.0, ACCENT, Align::Left, true);
+            self.ui.text(&format!("Linked VOOM Marine: {vuser}"), card.x + 24.0 * u, card.y + 68.0 * u, 24.0, INK, Align::Left, true);
+            let note = if st["reward_claimed"] == true {
+                "VOOM Slayer skin & 1,500 SP unlocked! Equip it anytime in Store -> Collection."
+            } else {
+                "Your accounts are verified and linked."
+            };
+            self.ui.text(note, card.x + 24.0 * u, card.y + 104.0 * u, 14.0, MUTED, Align::Left, false);
+            let busy = self.online.is_busy(&Req::VoomLinkUnlink);
+            if self.ui.button(if busy { "Unlinking..." } else { "Unlink VOOM Account" },
+                              Rect::new(card.x + 24.0 * u, card.y + 134.0 * u, 210.0 * u, 42.0 * u),
+                              Style::Danger) && !busy {
+                self.online.post("/api/link/voom/unlink", json!({}), Req::VoomLinkUnlink);
+            }
+            return;
+        }
+
+        let wide = body.w > 780.0 * u;
+        let gap = 16.0 * u;
+        let col_w = if wide { (body.w - gap) / 2.0 } else { body.w };
+        let card_h = if wide { rem_h.min(275.0 * u) } else { 230.0 * u };
+
+        // Left card: Generate OS-XXXX-XXXX code for VOOM
+        let c1 = Rect::new(body.x, y0, col_w, card_h);
+        self.ui.card(c1);
+        self.ui.text("OPTION 1: GENERATE OPENSNAKE CODE", c1.x + 22.0 * u, c1.y + 32.0 * u, 12.0, ACCENT, Align::Left, true);
+        self.ui.text("Generate a 10-minute code here, then enter it in VOOM -> Profile -> OpenSnake Link.",
+                     c1.x + 22.0 * u, c1.y + 58.0 * u, 13.0, MUTED, Align::Left, false);
+        let elapsed = (macroquad::time::get_time() - self.online.voom_link_fetched_at).max(0.0);
+        let exp_left = (st["expires_in"].as_i64().unwrap_or(0) as f64 - elapsed).max(0.0) as i64;
+        if let Some(code) = st["pending_code"].as_str().filter(|s| !s.is_empty() && exp_left > 0) {
+            let box_r = Rect::new(c1.x + 22.0 * u, c1.y + 84.0 * u, c1.w - 44.0 * u, 74.0 * u);
+            rounded(box_r, 10.0 * u, rgb(14, 24, 22));
+            self.ui.text(code, box_r.x + box_r.w / 2.0, box_r.y + 32.0 * u, 26.0, ACCENT, Align::Center, true);
+            self.ui.text(&format!("Expires in {:02}:{:02}", exp_left / 60, exp_left % 60),
+                         box_r.x + box_r.w / 2.0, box_r.y + 58.0 * u, 12.0, MUTED, Align::Center, false);
+        } else {
+            self.ui.text("No active code yet.", c1.x + 22.0 * u, c1.y + 114.0 * u, 14.0, FAINT, Align::Left, false);
+        }
+        let gen_busy = self.online.is_busy(&Req::VoomLinkCode);
+        if self.ui.button(if gen_busy { "Generating..." } else { "Generate Link Code" },
+                          Rect::new(c1.x + 22.0 * u, c1.y + card_h - 60.0 * u, 200.0 * u, 42.0 * u),
+                          Style::Primary) && !gen_busy {
+            self.online.post("/api/link/voom/code", json!({}), Req::VoomLinkCode);
+        }
+
+        // Right card: Enter VM-XXXX-XXXX code from VOOM
+        let c2 = if wide {
+            Rect::new(body.x + col_w + gap, y0, col_w, card_h)
+        } else {
+            Rect::new(body.x, y0 + card_h + gap, col_w, card_h)
+        };
+        self.ui.card(c2);
+        self.ui.text("OPTION 2: ENTER VOOM CODE", c2.x + 22.0 * u, c2.y + 32.0 * u, 12.0, rgb(255, 132, 92), Align::Left, true);
+        self.ui.text("Generated a VM-XXXX-XXXX code on voom.charliekulak.com? Enter it below:",
+                     c2.x + 22.0 * u, c2.y + 58.0 * u, 13.0, MUTED, Align::Left, false);
+        let mut vcode = self.fields.remove("voom_link_code").unwrap_or_default();
+        let entered = self.ui.text_input("voom_link_code", &mut vcode,
+                                         Rect::new(c2.x + 22.0 * u, c2.y + 90.0 * u, c2.w - 44.0 * u, 46.0 * u),
+                                         "VM-XXXX-XXXX", false, 14);
+        let v_busy = self.online.is_busy(&Req::VoomLinkVerify);
+        if (self.ui.button(if v_busy { "Verifying..." } else { "Verify & Link" },
+                           Rect::new(c2.x + 22.0 * u, c2.y + card_h - 60.0 * u, 190.0 * u, 42.0 * u),
+                           Style::Primary) || entered) && !v_busy && !vcode.trim().is_empty() {
+            let trimmed = vcode.trim().to_string();
+            self.online.post("/api/link/voom/verify", json!({"code": trimmed}), Req::VoomLinkVerify);
+            vcode.clear();
+        }
+        self.fields.insert("voom_link_code", vcode);
     }
 
     // ---- the community leaderboard

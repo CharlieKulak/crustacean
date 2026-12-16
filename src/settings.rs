@@ -40,6 +40,8 @@ pub struct Settings {
     pub seen_intro: bool,
     /// Last update tag the player acknowledged in the "What's New" popup.
     pub last_seen_version: String,
+    /// Whether the player has seen the VOOM new-game release & linking popup.
+    pub seen_voom_promo: bool,
 }
 
 impl Default for Settings {
@@ -72,6 +74,7 @@ impl Default for Settings {
             vs_public: true,
             seen_intro: false,
             last_seen_version: String::new(),
+            seen_voom_promo: false,
         }
     }
 }

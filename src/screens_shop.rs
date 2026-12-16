@@ -63,7 +63,7 @@ pub fn make_reel(item: &str, crate_id: &str) -> Vec<String> {
     // what this crate can give: a themed crate's own series, or else the usual pool
     let themed: std::collections::HashSet<String> = cat.crates.iter().filter(|c| !c.series.is_empty()).map(|c| c.series.clone()).collect();
     let pool: Vec<String> = if series.is_empty() {
-        cat.skins.iter().filter(|s| s.series != "Pass" && s.series != "Ranked" && s.series != "Gift" && !themed.contains(&s.series))
+        cat.skins.iter().filter(|s| s.series != "Pass" && s.series != "Ranked" && s.series != "Gift" && s.series != "Crossover" && s.series != "Story" && !themed.contains(&s.series))
             .map(|s| format!("skin:{}", s.id))
             .chain(cat.packs.iter().map(|p| format!("pack:{}", p.id)))
             .collect()
@@ -540,7 +540,12 @@ impl App {
                     self.fields.insert("sell_price", suggest.to_string());
                 }
             } else {
-                let tag = if item.starts_with("skin:") && cat.skin(&item[5..]).is_some_and(|s| s.series == "Gift") { "Gift" } else { "Ranked reward" };
+                let series = item.strip_prefix("skin:").and_then(|k| cat.skin(k)).map(|s| s.series.as_str()).unwrap_or("");
+                let tag = match series {
+                    "Gift" => "Gift",
+                    "Crossover" => "VOOM reward",
+                    _ => "Ranked reward",
+                };
                 self.ui.text(tag, r.x + r.w - 14.0 * u, r.y + 174.0 * u, 11.0, C_GOLD, Align::Right, true);
             }
         }
@@ -902,6 +907,9 @@ pub fn how_to_get(item: &str) -> String {
         }
         if sk.series == "Gift" {
             return "A one-off gift".into();
+        }
+        if sk.series == "Crossover" {
+            return "Link VOOM account".into();
         }
         if sk.series == "Ranked" {
             let rank = cat.ranks.iter().find(|r| r.rewards.iter().any(|w| *w == sk.name)).map(|r| r.name.clone());

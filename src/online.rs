@@ -94,6 +94,10 @@ pub enum Req {
     CasinoLobbies,
     CasinoLobby,
     CasinoLobbyLeave,
+    VoomLinkStatus,
+    VoomLinkCode,
+    VoomLinkVerify,
+    VoomLinkUnlink,
 }
 
 #[derive(Clone, Copy, PartialEq, Debug)]
@@ -235,6 +239,9 @@ pub struct Online {
     pub casino_bj: Option<Value>,
     pub casino_anim_at: f64,
     pub casino_crash_ref: f64,
+    /// Cross-game VOOM account link status and timestamp of last code fetch.
+    pub voom_link: Option<Value>,
+    pub voom_link_fetched_at: f64,
 
     // versus
     ws: Option<u32>,
@@ -306,6 +313,8 @@ impl Online {
             casino_bj: None,
             casino_anim_at: 0.0,
             casino_crash_ref: 0.0,
+            voom_link: None,
+            voom_link_fetched_at: 0.0,
             ws: None,
             ws_open: false,
             outbox: Vec::new(),
@@ -428,6 +437,8 @@ impl Online {
         self.casino_mines = None;
         self.casino_crash = None;
         self.casino_bj = None;
+        self.voom_link = None;
+        self.voom_link_fetched_at = 0.0;
         self.close_socket();
     }
 
@@ -1277,6 +1288,56 @@ impl Online {
                     self.say(err, Tone::Bad);
                 }
             }
+            Req::VoomLinkStatus => {
+                if ok {
+                    self.voom_link = Some(d);
+                    self.voom_link_fetched_at = macroquad::time::get_time();
+                }
+            }
+            Req::VoomLinkCode => {
+                if ok {
+                    let code = d["code"].as_str().unwrap_or("").to_string();
+                    self.say(format!("Code generated: {code} — enter it in VOOM within 10 min."), Tone::Good);
+                    self.notices.push(Notice::Sound("unlock"));
+                    self.get("/api/link/voom", Req::VoomLinkStatus);
+                } else {
+                    self.say(err, Tone::Bad);
+                }
+            }
+            Req::VoomLinkVerify => {
+                if ok {
+                    let vuser = d["voom_user"].as_str().unwrap_or("VOOM");
+                    let granted = d["opensnake_reward"]["granted"] == true;
+                    if granted {
+                        self.say(format!("Linked VOOM ({vuser})! Unlocked VOOM Slayer skin + 1,500 SP!"), Tone::Good);
+                        self.notices.push(Notice::Sound("win"));
+                    } else {
+                        self.say(format!("Linked VOOM account: {vuser}!"), Tone::Good);
+                        self.notices.push(Notice::Sound("unlock"));
+                    }
+                    if d["profile"].is_object() {
+                        self.me = Some(d["profile"].clone());
+                    } else {
+                        self.refresh_me();
+                    }
+                    self.get("/api/link/voom", Req::VoomLinkStatus);
+                } else {
+                    self.say(err, Tone::Bad);
+                }
+            }
+            Req::VoomLinkUnlink => {
+                if ok {
+                    self.say("VOOM account unlinked.", Tone::Info);
+                    if d["profile"].is_object() {
+                        self.me = Some(d["profile"].clone());
+                    } else {
+                        self.refresh_me();
+                    }
+                    self.get("/api/link/voom", Req::VoomLinkStatus);
+                } else {
+                    self.say(err, Tone::Bad);
+                }
+            }
         }
     }
 
@@ -1619,6 +1680,21 @@ impl Online {
                     if watching {
                         self.get(&format!("/api/casino/lobbies/{lid}"), Req::CasinoLobby);
                     }
+                }
+            }
+            "linked" => {
+                let vuser = m["voom_user"].as_str().unwrap_or("VOOM").to_string();
+                let granted = m["reward"]["granted"] == true;
+                let text = if granted {
+                    format!("VOOM ({vuser}) linked! Unlocked VOOM Slayer skin + 1,500 SP!")
+                } else {
+                    format!("VOOM account ({vuser}) linked!")
+                };
+                self.say(text, Tone::Good);
+                self.notices.push(Notice::Sound(if granted { "win" } else { "unlock" }));
+                if self.logged_in() {
+                    self.refresh_me();
+                    self.get("/api/link/voom", Req::VoomLinkStatus);
                 }
             }
             _ => {}

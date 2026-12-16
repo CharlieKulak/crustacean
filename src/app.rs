@@ -162,6 +162,8 @@ pub struct App {
     pub casino_ui: crate::screens_casino::CasinoState,
     /// Show the "What's New" changelog modal when the game updates.
     pub show_whats_new: bool,
+    /// Show the "New game released! — VOOM" crossover announcement modal.
+    pub show_voom_promo: bool,
     /// Another OpenSnake game is running on this computer: wait for it to close.
     pub blocked: bool,
     blocked_checked: f64,
@@ -218,6 +220,7 @@ impl App {
             Some((p.next()?.to_string(), p.next()?.to_string(), 0))
         });
         let show_whats_new = shot.is_none() && settings.last_seen_version != UPDATE_TAG;
+        let show_voom_promo = shot.is_none() && !settings.seen_voom_promo;
         let mut app = App {
             ui: Ui::new(),
             settings,
@@ -253,6 +256,7 @@ impl App {
             studio: crate::screens_studio::StudioState::default(),
             casino_ui: crate::screens_casino::CasinoState::default(),
             show_whats_new,
+            show_voom_promo,
             blocked,
             blocked_checked: get_time(),
         };
@@ -328,6 +332,7 @@ impl App {
                 o.refresh_me();
                 o.get("/api/friends", Req::Friends);
                 o.get("/api/messages", Req::Chats);
+                o.get("/api/link/voom", Req::VoomLinkStatus);
             }
             Screen::Online => o.get("/api/matches", Req::Matches),
             Screen::Story => o.get("/api/story", Req::Story),
@@ -359,6 +364,10 @@ impl App {
             "snake" => (Screen::Snake, 0),
             "whatsnew" => {
                 self.show_whats_new = true;
+                (Screen::Menu, 0)
+            }
+            "voompromo" => {
+                self.show_voom_promo = true;
                 (Screen::Menu, 0)
             }
             "setup" => (Screen::Setup, 0),
@@ -610,7 +619,7 @@ impl App {
         };
         clear_background(BG_BOTTOM);
         self.ui.background();
-        if self.show_whats_new {
+        if self.show_whats_new || self.show_voom_promo {
             self.ui.input = false;
         }
         let enter = ((self.ui.time - self.entered) as f32 * 5.0).min(1.0);
@@ -1783,6 +1792,135 @@ impl App {
         }
     }
 
+    fn voom_promo_popup(&mut self) {
+        if !self.show_voom_promo {
+            return;
+        }
+        let u = self.ui.u;
+        let (w, h) = (self.ui.w, self.ui.h);
+        self.ui.input = true;
+        draw_rectangle(0.0, 0.0, w, h, alpha(BLACK, 0.80));
+
+        let cw = (680.0 * u).min(w - 28.0 * u);
+        let ch = (540.0 * u).min(h - 28.0 * u);
+        let r = Rect::new((w - cw) / 2.0, (h - ch) / 2.0, cw, ch);
+        let pulse = 0.5 + 0.5 * (self.ui.time as f32 * 1.6).sin();
+        let hell = rgb(255, 84, 38);
+        let viper = rgb(40, 238, 114);
+        let border_col = mix(hell, viper, pulse * 0.65);
+
+        self.ui.shadow(r, 20.0 * u, 1.6);
+        rounded(r, 20.0 * u, rgb(17, 19, 27));
+        rounded_outline(r, 20.0 * u, 2.2 * u, alpha(border_col, 0.85));
+
+        // Dramatic VOOM release hero header
+        let bh = 136.0 * u;
+        let banner = Rect::new(r.x, r.y, r.w, bh);
+        rounded(banner, 20.0 * u, rgb(42, 16, 20));
+        draw_rectangle(r.x, r.y + bh - 24.0 * u, r.w, 24.0 * u, rgb(42, 16, 20));
+        glow(r.x + r.w * 0.5, r.y + bh * 0.58, 120.0 * u, hell, 0.28 + 0.12 * pulse);
+        draw_line(r.x + 18.0 * u, r.y + bh, r.x + r.w - 18.0 * u, r.y + bh, 1.5 * u, alpha(hell, 0.55));
+
+        // Top pill badge: "NEW GAME RELEASED!"
+        let pill_w = 216.0 * u;
+        let pill_h = 26.0 * u;
+        let pill = Rect::new(r.x + (r.w - pill_w) * 0.5, r.y + 16.0 * u, pill_w, pill_h);
+        rounded(pill, 13.0 * u, hell);
+        self.ui.text("NEW GAME RELEASED!", pill.x + pill.w * 0.5, pill.y + pill.h * 0.5, 12.0, WHITE, Align::Center, true);
+
+        // Bold "— VOOM —" centerpiece title
+        let cy = r.y + 74.0 * u;
+        draw_line(r.x + r.w * 0.5 - 155.0 * u, cy, r.x + r.w * 0.5 - 88.0 * u, cy, 2.0 * u, alpha(C_GOLD, 0.65));
+        draw_line(r.x + r.w * 0.5 + 88.0 * u, cy, r.x + r.w * 0.5 + 155.0 * u, cy, 2.0 * u, alpha(C_GOLD, 0.65));
+        self.ui.text("VOOM", r.x + r.w * 0.5 + 2.0 * u, cy + 3.0 * u, 44.0, alpha(BLACK, 0.65), Align::Center, true);
+        self.ui.text("VOOM", r.x + r.w * 0.5, cy, 44.0, rgb(255, 212, 98), Align::Center, true);
+        self.ui.text("1993 Doom-Style 3D Arena FPS  ·  voom.charliekulak.com",
+                     r.x + r.w * 0.5, r.y + 112.0 * u, 13.0, rgb(236, 178, 146), Align::Center, false);
+
+        // Callout headline
+        self.ui.text("Make an account in VOOM and link it to your OpenSnake account for rewards!",
+                     r.x + r.w * 0.5, r.y + bh + 28.0 * u, 15.0, INK, Align::Center, true);
+        self.ui.text("Verify once with a 10-minute code — both games link together and unlock exclusive gear:",
+                     r.x + r.w * 0.5, r.y + bh + 50.0 * u, 12.5, MUTED, Align::Center, false);
+
+        // Two side-by-side reward showcase cards
+        let pad = 22.0 * u;
+        let gap = 16.0 * u;
+        let card_w = (r.w - pad * 2.0 - gap) * 0.5;
+        let card_y = r.y + bh + 72.0 * u;
+        let card_h = (r.h - bh - 152.0 * u).max(195.0 * u);
+
+        // Left card: OpenSnake reward (animated VOOM Slayer snake skin + 1,500 SP)
+        let c1 = Rect::new(r.x + pad, card_y, card_w, card_h);
+        rounded(c1, 14.0 * u, rgb(25, 26, 36));
+        rounded_outline(c1, 14.0 * u, 1.5 * u, alpha(hell, 0.65));
+        self.ui.text("IN OPENSNAKE", c1.x + c1.w * 0.5, c1.y + 20.0 * u, 11.0, rgb(255, 142, 98), Align::Center, true);
+        let stage1 = Rect::new(c1.x + 14.0 * u, c1.y + 34.0 * u, c1.w - 28.0 * u, (card_h - 104.0 * u).max(76.0 * u));
+        rounded(stage1, 10.0 * u, rgb(14, 18, 26));
+        if let Some(sk) = catalog().skin("voom_slayer") {
+            crate::render::skin_preview(sk, stage1, self.now_ms());
+        }
+        self.ui.text("VOOM Slayer Skin", c1.x + c1.w * 0.5, stage1.y + stage1.h + 22.0 * u, 17.0, INK, Align::Center, true);
+        self.ui.text("Mythic Exclusive  +  1,500 SP", c1.x + c1.w * 0.5, stage1.y + stage1.h + 44.0 * u, 12.5, C_GOLD, Align::Center, true);
+
+        // Right card: VOOM reward (OPENSNAKE VIPER armor emblem + 1 Supply Crate)
+        let c2 = Rect::new(c1.x + card_w + gap, card_y, card_w, card_h);
+        rounded(c2, 14.0 * u, rgb(20, 30, 28));
+        rounded_outline(c2, 14.0 * u, 1.5 * u, alpha(viper, 0.65));
+        self.ui.text("IN VOOM", c2.x + c2.w * 0.5, c2.y + 20.0 * u, 11.0, rgb(104, 255, 158), Align::Center, true);
+        let stage2 = Rect::new(c2.x + 14.0 * u, c2.y + 34.0 * u, c2.w - 28.0 * u, (card_h - 104.0 * u).max(76.0 * u));
+        rounded(stage2, 10.0 * u, rgb(11, 20, 17));
+        // Stylized Viper Space Marine helmet emblem
+        let hx = stage2.x + stage2.w * 0.5;
+        let hy = stage2.y + stage2.h * 0.52;
+        let hs = (stage2.h * 0.36).min(38.0 * u);
+        glow(hx, hy, hs * 1.9, viper, 0.32 + 0.12 * pulse);
+        // Shoulders
+        rounded(Rect::new(hx - hs * 1.45, hy + hs * 0.48, hs * 2.9, hs * 0.62), hs * 0.25, rgb(18, 124, 54));
+        // Helmet shell & viper crest
+        draw_circle(hx, hy - hs * 0.05, hs * 0.92, rgb(28, 214, 92));
+        draw_circle_lines(hx, hy - hs * 0.05, hs * 0.92, 2.0 * u, rgb(184, 255, 96));
+        draw_triangle(vec2(hx - hs * 0.34, hy - hs * 0.72), vec2(hx + hs * 0.34, hy - hs * 0.72),
+                      vec2(hx, hy - hs * 1.16), rgb(184, 255, 96));
+        // Dark steel brow + glowing neon-lime tactical visor
+        rounded(Rect::new(hx - hs * 0.72, hy - hs * 0.28, hs * 1.44, hs * 0.48), hs * 0.14, rgb(14, 26, 20));
+        rounded(Rect::new(hx - hs * 0.58, hy - hs * 0.18, hs * 1.16, hs * 0.26), hs * 0.09, rgb(172, 255, 86));
+        rounded(Rect::new(hx - hs * 0.46, hy - hs * 0.14, hs * 0.48, hs * 0.09), hs * 0.04, alpha(WHITE, 0.75));
+        // Chin vent guard
+        rounded(Rect::new(hx - hs * 0.42, hy + hs * 0.26, hs * 0.84, hs * 0.30), hs * 0.10, rgb(24, 38, 32));
+        self.ui.text("OPENSNAKE VIPER Armor", c2.x + c2.w * 0.5, stage2.y + stage2.h + 22.0 * u, 17.0, INK, Align::Center, true);
+        self.ui.text("Legendary Exclusive  +  1 Crate", c2.x + c2.w * 0.5, stage2.y + stage2.h + 44.0 * u, 12.5, rgb(92, 255, 148), Align::Center, true);
+
+        // Action buttons
+        let by = r.y + r.h - 60.0 * u;
+        let bh_btn = 42.0 * u;
+        let b1_w = 216.0 * u;
+        let b2_w = 196.0 * u;
+        let b3_w = 126.0 * u;
+        let bgap = 12.0 * u;
+        let total_w = b1_w + b2_w + b3_w + bgap * 2.0;
+        let bx = r.x + (r.w - total_w) * 0.5;
+
+        if self.ui.button("Link VOOM Account", Rect::new(bx, by, b1_w, bh_btn), Style::Primary) {
+            self.show_voom_promo = false;
+            self.settings.seen_voom_promo = true;
+            self.settings.save();
+            self.tabs.insert(Screen::Profile, 3);
+            self.go(Screen::Profile);
+        }
+        if self.ui.button("Play VOOM", Rect::new(bx + b1_w + bgap, by, b2_w, bh_btn), Style::Gold) {
+            crate::net::open_url("https://voom.charliekulak.com");
+            self.ui.toast("Opening voom.charliekulak.com — create an account & link it in Profile!", ACCENT);
+        }
+        if self.ui.button("Maybe Later", Rect::new(bx + b1_w + b2_w + bgap * 2.0, by, b3_w, bh_btn), Style::Ghost)
+            || self.ui.hotkey(KeyCode::Escape)
+        {
+            self.show_voom_promo = false;
+            self.settings.seen_voom_promo = true;
+            self.settings.save();
+        }
+    }
+
     fn overlays(&mut self) {
         if self.draft.is_some() {
             if self.screen == Screen::Speedrun {
@@ -1801,7 +1939,11 @@ impl App {
         if self.reveal.is_some() {
             crate::screens_shop::draw_reveal(self);
         }
-        self.whats_new_popup();
+        if self.show_voom_promo {
+            self.voom_promo_popup();
+        } else {
+            self.whats_new_popup();
+        }
         self.presence_popup();
         let invite = self.online.invite.clone();
         if let Some((m, _)) = invite {

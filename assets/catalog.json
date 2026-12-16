@@ -1934,6 +1934,21 @@
    "series": "Gift"
   },
   {
+   "id": "voom_slayer",
+   "name": "VOOM Slayer",
+   "rarity": "mythic",
+   "pattern": "slayer",
+   "colors": [
+    "#274423",
+    "#4b7c37",
+    "#ff3b1f"
+   ],
+   "outline": "#ff5a26",
+   "glow": true,
+   "price": null,
+   "series": "Crossover"
+  },
+  {
    "id": "cranberry",
    "name": "Cranberry Sauce",
    "rarity": "uncommon",
@@ -2521,7 +2536,8 @@
   "skin:rk_garter",
   "skin:rk_python",
   "skin:rk_rattler",
-  "skin:rk_viper"
+  "skin:rk_viper",
+  "skin:voom_slayer"
  ],
  "story": {
   "star_points": {

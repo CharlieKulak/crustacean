@@ -370,6 +370,12 @@ pub fn skin_color(skin: &Skin, i: usize, n: usize, now: f64) -> Rgb {
             let bulb = c[i % c.len()];
             if hash01(i as i64, (now / 450.0).floor() as i64) > 0.25 { bulb } else { lerp(bulb, (24, 24, 30), 0.65) }
         }
+        "slayer" => {
+            // UAC olive armor plates with a scorching hellfire surge down the body
+            let plate = if i % 2 == 0 { c[1] } else { c[0] };
+            let surge = (now / 80.0).rem_euclid(nn + 10.0) - 5.0;
+            lerp(plate, c[2], (1.0 - (fi - surge).abs() / 2.0).max(0.0))
+        }
         _ => c[0],
     }
 }

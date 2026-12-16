@@ -184,6 +184,12 @@
         document.title = str(tp, tl);
     }
 
+    function os_open_url(up, ul) {
+        try {
+            window.open(str(up, ul), "_blank", "noopener");
+        } catch (e) { }
+    }
+
     function os_now() {
         return Date.now();
     }
@@ -225,7 +231,7 @@
                 os_http, os_ws_open, os_ws_send, os_ws_close,
                 os_event_len, os_event_take: take,
                 os_storage_len, os_storage_take: take, os_storage_set,
-                os_pick_image, os_pick_sprite, os_play_synth, os_origin_len, os_origin_take: take, os_set_title, os_now, os_other_instance,
+                os_pick_image, os_pick_sprite, os_play_synth, os_origin_len, os_origin_take: take, os_set_title, os_open_url, os_now, os_other_instance,
             });
         },
         name: "crustacean_net",

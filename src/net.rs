@@ -315,6 +315,15 @@ mod platform {
 
     pub fn set_title(_t: &str) {}
 
+    pub fn open_url(url: &str) {
+        #[cfg(target_os = "linux")]
+        let _ = std::process::Command::new("xdg-open").arg(url).spawn();
+        #[cfg(target_os = "macos")]
+        let _ = std::process::Command::new("open").arg(url).spawn();
+        #[cfg(target_os = "windows")]
+        let _ = std::process::Command::new("cmd").args(["/C", "start", "", url]).spawn();
+    }
+
     pub fn now_ms() -> f64 {
         use std::time::{SystemTime, UNIX_EPOCH};
         SystemTime::now().duration_since(UNIX_EPOCH).map(|d| d.as_secs_f64() * 1000.0).unwrap_or(0.0)
@@ -343,6 +352,7 @@ mod platform {
         fn os_origin_len() -> i32;
         fn os_origin_take(buf: *mut u8);
         fn os_set_title(t: *const u8, tl: u32);
+        fn os_open_url(u: *const u8, ul: u32);
         fn os_now() -> f64;
         fn os_other_instance() -> i32;
     }
@@ -438,6 +448,10 @@ mod platform {
 
     pub fn set_title(t: &str) {
         unsafe { os_set_title(t.as_ptr(), t.len() as u32) }
+    }
+
+    pub fn open_url(url: &str) {
+        unsafe { os_open_url(url.as_ptr(), url.len() as u32) }
     }
 
     pub fn now_ms() -> f64 {

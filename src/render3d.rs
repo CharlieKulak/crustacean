@@ -502,6 +502,13 @@ pub fn draw_board3d(v: &View, area: Rect, fx: &Effects) {
                 b.sphere(c + vec3(0.0, -0.2, 0.0), 0.12, rgb(250, 204, 21), 6);
                 b.sphere(c + d * 0.07, 0.07, rgb(250, 204, 21), 6);
             }
+            if skin.pattern == "slayer" {
+                // VOOM Slayer crossover Praetor helmet crest & glowing hellfire visor
+                let c = vec3(h.x + 0.5, 0.88, h.y + 0.5);
+                b.cuboid(c, vec3(0.56, 0.26, 0.52), rgb(48, 82, 42));
+                b.cuboid(c + vec3(0.0, 0.15, 0.0), vec3(0.36, 0.10, 0.36), rgb(64, 110, 52));
+                b.cuboid(c + d * 0.27 + vec3(0.0, -0.02, 0.0), vec3(0.42, 0.12, 0.10), rgb(255, 84, 38));
+            }
             if skin.pattern == "dunce" {
                 // a dunce cap: a paper cone standing on the head
                 let top = vec3(h.x + 0.5, 1.75, h.y + 0.5) - d * 0.1;
